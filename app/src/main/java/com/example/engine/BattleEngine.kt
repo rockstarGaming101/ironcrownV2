@@ -5,6 +5,7 @@ import com.example.data.WorldCatalog
 import com.example.model.*
 import kotlin.math.*
 import kotlin.random.Random
+import java.util.concurrent.atomic.AtomicLong
 
 object BattleEngine {
 
@@ -13,6 +14,61 @@ object BattleEngine {
     private const val MAX_TOTAL_BATTLE_UNITS = 200
     private const val TOURNEY_W = 1600f
     private const val TOURNEY_H = 1000f
+    private const val GRID_CELL_SIZE = 64f
+    private val nextProjSeq = AtomicLong(1L)
+
+    private fun nextProjectileId(prefix: String): String =
+        "${prefix}_${nextProjSeq.getAndIncrement()}"
+
+    private class BattleStepScratch {
+        var cols = 0
+        var rows = 0
+        var cellHead = IntArray(0)
+        var nextInCell = IntArray(256)
+        var team0Alive = IntArray(256)
+        var team1Alive = IntArray(256)
+        var allAlive = IntArray(256)
+        var team0Count = 0
+        var team1Count = 0
+        var allAliveCount = 0
+        val resolveOut = FloatArray(2)
+
+        fun prepare(unitCount: Int, arenaW: Float, arenaH: Float) {
+            val c = max(1, ceil(arenaW / GRID_CELL_SIZE).toInt())
+            val r = max(1, ceil(arenaH / GRID_CELL_SIZE).toInt())
+            cols = c
+            rows = r
+            val totalCells = c * r
+            if (cellHead.size < totalCells) {
+                cellHead = IntArray(totalCells)
+            }
+            cellHead.fill(-1, 0, totalCells)
+            if (nextInCell.size < unitCount) {
+                val cap = max(unitCount, nextInCell.size * 2)
+                nextInCell = IntArray(cap)
+                team0Alive = IntArray(cap)
+                team1Alive = IntArray(cap)
+                allAlive = IntArray(cap)
+            }
+            team0Count = 0
+            team1Count = 0
+            allAliveCount = 0
+        }
+
+        fun insert(unitIdx: Int, x: Float, y: Float, teamId: Int) {
+            val cx = (x / GRID_CELL_SIZE).toInt().coerceIn(0, cols - 1)
+            val cy = (y / GRID_CELL_SIZE).toInt().coerceIn(0, rows - 1)
+            val cell = cy * cols + cx
+            nextInCell[unitIdx] = cellHead[cell]
+            cellHead[cell] = unitIdx
+
+            allAlive[allAliveCount++] = unitIdx
+            if (teamId == 0) team0Alive[team0Count++] = unitIdx
+            else if (teamId == 1) team1Alive[team1Count++] = unitIdx
+        }
+    }
+
+    private val stepScratch = ThreadLocal.withInitial { BattleStepScratch() }
 
     fun createTournamentRoundBattle(state: CampaignState, session: TournamentSession): BattleState {
         val playerUnits = mutableListOf<BattleUnit>()
@@ -196,8 +252,8 @@ object BattleEngine {
         val engRating = BannerlordProgressionEngine.clanRoleBonusRating(state, ClanRole.ENGINEER)
 
         val heroMounted = mount != null && briefing.battleType != BattleType.TOURNAMENT && !isDefense
-        val heroSpeed = if (heroMounted) {
-            118f + (mount?.speedBonus ?: 40f) * 0.48f + ridingSkill * 0.16f + (weapon?.speedBonus ?: 0f) * 0.35f
+        val heroSpeed = if (mount != null && briefing.battleType != BattleType.TOURNAMENT && !isDefense) {
+            118f + mount.speedBonus * 0.48f + ridingSkill * 0.16f + (weapon?.speedBonus ?: 0f) * 0.35f
         } else {
             76f + athSkill * 0.15f + (weapon?.speedBonus ?: 0f) * 0.35f + (armor?.speedBonus ?: 0f) * 0.4f
         }
@@ -244,7 +300,7 @@ object BattleEngine {
                     else -> 1180f
                 },
                 facingAngle = if (isDefense) PI.toFloat() / 2f else -PI.toFloat() / 2f,
-                hp = state.hero.currentHp.toFloat().coerceAtLeast(50f),
+                hp = state.hero.currentHp.toFloat().coerceAtLeast(if (briefing.battleType == BattleType.TOURNAMENT) 65f else 18f),
                 maxHp = state.hero.maxHp.toFloat(),
                 attack = heroAttack,
                 armor = heroArmor,
@@ -258,6 +314,7 @@ object BattleEngine {
                 ammo = if (heroRanged) 36 else 0,
                 maxAmmo = if (heroRanged) 36 else 0,
                 weaponKind = heroWeaponKind,
+                isAntiCavalry = heroWeaponKind == WeaponKind.POLEARM && !heroMounted,
                 secondaryColorHex = state.hero.bannerSecondaryColorHex,
                 bannerSigil = state.clan.bannerSigil ?: state.hero.culture.sigil
             )
@@ -330,7 +387,7 @@ object BattleEngine {
                         isCompanion = true,
                         formation = assignedForm,
                         tier = 5,
-                        x = ARENA_W / 2f - 120f + idx * 50f,
+                        x = ARENA_W / 2f - 120f + (spawnedCaptains - 1) * 50f,
                         y = if (isDefense) 275f else 1200f,
                         facingAngle = if (isDefense) PI.toFloat() / 2f else -PI.toFloat() / 2f,
                         hp = cmp.maxHp.toFloat(),
@@ -418,6 +475,31 @@ object BattleEngine {
                     } else unit
                 }
             )
+
+            // Spawn Allied Marshal / Vassal Reinforcements joining the battle!
+            if (briefing.alliedTroops.isNotEmpty()) {
+                val roomLeft = (MAX_TOTAL_BATTLE_UNITS - (playerUnits.size + enemyUnits.size)).coerceAtLeast(0)
+                val allyIds = expandStacksToTroopIds(briefing.alliedTroops).take(minOf(42, roomLeft.coerceAtLeast(10)))
+                val allyUnits = spawnUnitsFromIds(
+                    troopIds = allyIds,
+                    isPlayer = true,
+                    colorHex = 0xFF3E8E63L,
+                    culture = state.hero.culture,
+                    battleType = briefing.battleType,
+                    boostedFormations = emptySet(),
+                    idOffset = 5000,
+                    isReinforcement = true
+                ).mapIndexed { idx, u ->
+                    val lordName = briefing.alliedLordNames.getOrNull(idx)
+                    u.copy(
+                        isAlliedReinforcement = true,
+                        name = if (lordName != null) "$lordName (Ally)" else "${u.name} (Ally)",
+                        secondaryColorHex = 0xFFD7AF5AL
+                    )
+                }
+                playerUnits.addAll(allyUnits)
+                playerTotalPool += allyUnits.size
+            }
         }
 
         // Obstacles & Siege Walls scaled across 2400x1500
@@ -762,16 +844,12 @@ object BattleEngine {
             val scaledSpeed = if (isUnitMounted) (type.speed * 0.76f).coerceIn(115f, 146f) else (type.speed * 0.72f).coerceIn(58f, 84f)
             val quiverMax = when {
                 !type.isRanged -> 0
-                type.formation == TroopFormation.HORSE_ARCHERS -> 26
+                type.formation == TroopFormation.HORSE_ARCHERS -> 28
                 type.id == "bandit_raider" -> 16
-                else -> 24
+                else -> 26
             }
-            val wKind = when {
-                type.isRanged -> WeaponKind.BOW
-                type.formation == TroopFormation.CAVALRY || type.id == "vla_footman" -> WeaponKind.POLEARM
-                type.id == "bat_falx" || type.id == "sty_berserker" -> WeaponKind.TWO_HANDED
-                else -> WeaponKind.ONE_HANDED
-            }
+            val wKind = type.weaponKind
+            val throwCount = if (type.hasThrowing) 4 else 0
 
             BattleUnit(
                 id = "${if (isPlayer) "p" else "e"}_${type.id}_${idOffset + idx}",
@@ -797,7 +875,10 @@ object BattleEngine {
                 ammo = quiverMax,
                 maxAmmo = quiverMax,
                 weaponKind = wKind,
-                volleyPhaseOffset = (idx % 6) * 0.08f
+                volleyPhaseOffset = (idx % 6) * 0.08f,
+                isAntiCavalry = type.isAntiCavalry,
+                throwingAmmo = throwCount,
+                isCrossbow = type.isCrossbow
             )
         }
     }
@@ -841,7 +922,7 @@ object BattleEngine {
             val vy = sin(hero.facingAngle) * arrowSpeed
             newProjectiles.add(
                 BattleProjectile(
-                    id = "proj_hero_${System.nanoTime()}",
+                    id = nextProjectileId("ph"),
                     isPlayerTeam = true,
                     x = hero.x + cos(hero.facingAngle) * 20f,
                     y = hero.y + sin(hero.facingAngle) * 20f,
@@ -917,10 +998,11 @@ object BattleEngine {
                 )
                 if (isGallopCharge || isFlank) shake = max(shake, 0.16f)
                 if (nextHp <= 0f) {
-                    newUnits[idx] = target.copy(hp = 0f, alive = false, hitFlashTimer = 0.2f)
-                    killFeed.add(0, "${hero.name} slew ${target.name}")
+                    val slain = target.isCommanderLord && state.battleType != BattleType.TOURNAMENT && Random.nextFloat() < 0.14f
+                    newUnits[idx] = target.copy(hp = 0f, alive = false, hitFlashTimer = 0.2f, hitRecoilTimer = 0.24f, deathTimer = 6.5f, slainInBattle = slain)
+                    killFeed.add(0, if (slain) "CRITICAL! ${hero.name} slew ${target.name} in battle!" else "${hero.name} slew ${target.name}")
                 } else {
-                    newUnits[idx] = target.copy(hp = nextHp, hitFlashTimer = 0.16f)
+                    newUnits[idx] = target.copy(hp = nextHp, hitFlashTimer = 0.16f, hitRecoilTimer = 0.20f)
                 }
             }
             when {
@@ -932,15 +1014,21 @@ object BattleEngine {
 
         val cooldown = when (hero.weaponKind) {
             WeaponKind.BOW -> 0.56f
-            WeaponKind.TWO_HANDED -> 0.54f
-            WeaponKind.POLEARM -> 0.52f
-            WeaponKind.ONE_HANDED -> 0.38f
+            WeaponKind.TWO_HANDED -> 0.58f
+            WeaponKind.POLEARM -> 0.54f
+            WeaponKind.ONE_HANDED -> 0.42f
+        }
+        val swingDur = when (hero.weaponKind) {
+            WeaponKind.BOW -> 0.30f
+            WeaponKind.TWO_HANDED -> 0.44f
+            WeaponKind.POLEARM -> 0.40f
+            WeaponKind.ONE_HANDED -> 0.36f
         }
         newUnits[heroIdx] = hero.copy(
             ammo = nextAmmo,
             isRanged = nextRanged,
             attackCooldown = cooldown,
-            swingAnimTimer = 0.25f
+            swingAnimTimer = swingDur
         )
         return state.copy(
             units = newUnits,
@@ -979,7 +1067,7 @@ object BattleEngine {
             val ang = hero.facingAngle
             newProjectiles.add(
                 BattleProjectile(
-                    id = "proj_pierce_${System.nanoTime()}",
+                    id = nextProjectileId("pp"),
                     isPlayerTeam = true,
                     x = hero.x + cos(ang) * 20f,
                     y = hero.y + sin(ang) * 20f,
@@ -1025,15 +1113,17 @@ object BattleEngine {
                 spawnSparks(newParticles, target.x, target.y, 0xFFD9A64AL, 7)
                 newPops.add(DamagePop("GUARD BREAK -${staggerDmg.toInt()}!", target.x, target.y - 24f, 0xFFFFD166L))
                 if (nextHp <= 0f) {
-                    newUnits[idx] = target.copy(hp = 0f, alive = false, hitFlashTimer = 0.25f)
-                    killFeed.add(0, "${hero.name} staggered & felled ${target.name}!")
+                    val slain = target.isCommanderLord && state.battleType != BattleType.TOURNAMENT && Random.nextFloat() < 0.14f
+                    newUnits[idx] = target.copy(hp = 0f, alive = false, hitFlashTimer = 0.25f, hitRecoilTimer = 0.28f, deathTimer = 6.5f, slainInBattle = slain)
+                    killFeed.add(0, if (slain) "CRITICAL! ${hero.name} felled ${target.name} permanently!" else "${hero.name} staggered & felled ${target.name}!")
                 } else {
                     newUnits[idx] = target.copy(
                         x = px, y = py,
                         hp = nextHp,
                         isBlocking = false,
                         attackCooldown = 1.3f,
-                        hitFlashTimer = 0.22f
+                        hitFlashTimer = 0.22f,
+                        hitRecoilTimer = 0.28f
                     )
                 }
             } else {
@@ -1102,41 +1192,77 @@ object BattleEngine {
 
         val units = state.units.toMutableList()
         val projectiles = state.projectiles.toMutableList()
-        val nextParticles = state.particles.mapNotNull { pt ->
-            val rem = pt.life - dt
-            if (rem <= 0f) null
-            else pt.copy(x = pt.x + pt.vx * dt, y = pt.y + pt.vy * dt, life = rem)
-        }.toMutableList()
-        val nextPops = state.damagePops.mapNotNull { dp ->
-            val rem = dp.life - dt
-            if (rem <= 0f) null
-            else dp.copy(y = dp.y - 26f * dt, life = rem)
-        }.toMutableList()
+        val nextParticles = if (state.particles.isEmpty()) {
+            mutableListOf()
+        } else {
+            ArrayList<BattleParticle>(state.particles.size).apply {
+                for (pt in state.particles) {
+                    val rem = pt.life - dt
+                    if (rem > 0f) add(pt.copy(x = pt.x + pt.vx * dt, y = pt.y + pt.vy * dt, life = rem))
+                }
+            }
+        }
+        val nextPops = if (state.damagePops.isEmpty()) {
+            mutableListOf()
+        } else {
+            ArrayList<DamagePop>(state.damagePops.size).apply {
+                for (dp in state.damagePops) {
+                    val rem = dp.life - dt
+                    if (rem > 0f) add(dp.copy(y = dp.y - 26f * dt, life = rem))
+                }
+            }
+        }
         val killFeed = state.killFeed.toMutableList()
         var gate = state.siegeGate
         val rallyActive = state.rallyActiveTimer > 0f
+
+        val scratch = stepScratch.get() ?: BattleStepScratch()
+        val resolveOut = scratch.resolveOut
 
         val heroIdx = units.indexOfFirst { it.isHero }
         val hero = if (heroIdx >= 0) units[heroIdx] else null
 
         val nextVolleyTimer = (state.volleySyncTimer + dt) % 2.8f
 
-        // 1. Update Hero movement with Bannerlord horse acceleration inertia
+        // 1. Update Hero movement & facing: horses always steer cleanly into travel direction;
+        // on foot, face movement direction when running freely, or lock onto camera aim when blocking/aiming/striking.
         if (hero != null && hero.alive) {
             val joyMag = hypot(state.joystickDx, state.joystickDy)
-            val speedFactor = (if (state.heroBlocking) 0.52f else 1f) * (if (rallyActive) 1.18f else 1f)
+            val aimAngle = state.heroAimAngle
+            val moveAng = if (joyMag > 0.08f) atan2(state.joystickDy, state.joystickDx) else hero.facingAngle
+            val aimDiff = if (aimAngle != null && joyMag > 0.08f) angleDeltaAbs(moveAng, aimAngle) else 0f
+            val dirSpeedMult = when {
+                hero.isMounted && joyMag > 0.08f -> {
+                    val turnRatio = (angleDeltaAbs(hero.facingAngle, moveAng) / PI.toFloat()).coerceIn(0f, 1f)
+                    1f - turnRatio * 0.28f
+                }
+                aimAngle == null || joyMag <= 0.08f -> 1f
+                state.heroBlocking && aimDiff > 2.05f -> 0.78f
+                state.heroBlocking && aimDiff > 0.90f -> 0.88f
+                else -> 1f
+            }
+            val speedFactor = (if (state.heroBlocking) 0.54f else 1f) * (if (rallyActive) 1.18f else 1f) * dirSpeedMult
             val targetVx = if (joyMag > 0.08f) state.joystickDx * hero.baseSpeed * speedFactor else 0f
             val targetVy = if (joyMag > 0.08f) state.joystickDy * hero.baseSpeed * speedFactor else 0f
-            val accel = if (hero.isMounted) min(1f, dt * 4.5f) else min(1f, dt * 11f)
+            val accel = if (hero.isMounted) min(1f, dt * 5.2f) else min(1f, dt * 11.5f)
             val vx = hero.vx + (targetVx - hero.vx) * accel
             val vy = hero.vy + (targetVy - hero.vy) * accel
             var nx = (hero.x + vx * dt).coerceIn(30f, state.arenaWidth - 30f)
             var ny = (hero.y + vy * dt).coerceIn(30f, state.arenaHeight - 30f)
-            val angle = if (joyMag > 0.1f) atan2(targetVy, targetVx) else hero.facingAngle
 
-            val resolved = resolveCollisions(nx, ny, 16f, state.obstacles, gate)
-            nx = resolved.first
-            ny = resolved.second
+            val desiredFacing = when {
+                hero.isMounted && joyMag > 0.08f -> moveAng
+                hero.isMounted -> if (hero.isRanged && aimAngle != null) aimAngle else hero.facingAngle
+                aimAngle != null && (state.heroBlocking || hero.isRanged || hero.swingAnimTimer > 0f) -> aimAngle
+                joyMag > 0.08f -> moveAng
+                else -> hero.facingAngle
+            }
+            val turnAlpha = min(1f, dt * (if (hero.isMounted) 7.4f else 13.0f))
+            val angle = lerpAngleRad(hero.facingAngle, desiredFacing, turnAlpha)
+
+            resolveCollisionsOut(nx, ny, 16f, state.obstacles, gate, resolveOut)
+            nx = resolveOut[0]
+            ny = resolveOut[1]
 
             units[heroIdx] = hero.copy(
                 x = nx, y = ny, vx = vx, vy = vy,
@@ -1144,43 +1270,94 @@ object BattleEngine {
                 isBlocking = state.heroBlocking && hero.hasShield,
                 attackCooldown = (hero.attackCooldown - dt).coerceAtLeast(0f),
                 swingAnimTimer = (hero.swingAnimTimer - dt).coerceAtLeast(0f),
-                hitFlashTimer = (hero.hitFlashTimer - dt).coerceAtLeast(0f)
+                hitFlashTimer = (hero.hitFlashTimer - dt).coerceAtLeast(0f),
+                hitRecoilTimer = (hero.hitRecoilTimer - dt).coerceAtLeast(0f)
+            )
+        } else if (hero != null && !hero.alive && hero.deathTimer > 0f) {
+            units[heroIdx] = hero.copy(
+                vx = hero.vx * 0.85f,
+                vy = hero.vy * 0.85f,
+                hitFlashTimer = (hero.hitFlashTimer - dt).coerceAtLeast(0f),
+                hitRecoilTimer = (hero.hitRecoilTimer - dt).coerceAtLeast(0f),
+                deathTimer = (hero.deathTimer - dt).coerceAtLeast(0f)
             )
         }
 
-        // Compute enemy & player formation centers and morale routing state
-        val aliveEnemies = units.filter { it.alive && !it.isPlayerTeam }
-        val curPlayerCount = units.count { it.isPlayerTeam && it.alive } + state.playerReserveQueue.size
-        val curEnemyCount = aliveEnemies.size + state.enemyReserveQueue.size
+        // Single-pass alive stats + spatial hash grid & team index population
+        scratch.prepare(units.size, state.arenaWidth, state.arenaHeight)
+        var alivePlayerTotal = 0
+        var aliveEnemyTotal = 0
+        var enemySumX = 0f
+        var enemySumY = 0f
+        var enemyInfFrontY = Float.NEGATIVE_INFINITY
+        var hasInfFront = false
+        var hasMultiTeam = false
+        for (idx in units.indices) {
+            val u = units[idx]
+            if (!u.alive) continue
+            if (u.teamId != 0 && u.teamId != 1) hasMultiTeam = true
+            scratch.insert(idx, u.x, u.y, u.teamId)
+            if (u.isPlayerTeam) {
+                alivePlayerTotal++
+            } else {
+                aliveEnemyTotal++
+                enemySumX += u.x
+                enemySumY += u.y
+                if (u.formation == TroopFormation.INFANTRY && u.y > enemyInfFrontY) {
+                    enemyInfFrontY = u.y
+                    hasInfFront = true
+                }
+            }
+        }
+        val curPlayerCount = alivePlayerTotal + state.playerReserveQueue.size
+        val curEnemyCount = aliveEnemyTotal + state.enemyReserveQueue.size
         val massEnemyRout = state.hasEscapeZones && state.enemyReserveQueue.isEmpty() && curEnemyCount > 0 && state.elapsedSeconds > 1.5f && (
             (curEnemyCount <= max(2, (state.enemyTotalPoolCount * 0.22f).toInt()) && curPlayerCount > curEnemyCount) ||
                 (curPlayerCount >= curEnemyCount * 3 && curEnemyCount <= 8)
             )
-        val enemyCenterX = if (aliveEnemies.isNotEmpty()) aliveEnemies.map { it.x }.average().toFloat() else state.arenaWidth / 2f
-        val enemyCenterY = if (aliveEnemies.isNotEmpty()) aliveEnemies.map { it.y }.average().toFloat() else 260f
-        val alivePlayerInf = units.filter { it.alive && !it.isPlayerTeam && it.formation == TroopFormation.INFANTRY }
-        val enemyInfFrontY = if (alivePlayerInf.isNotEmpty()) alivePlayerInf.maxOf { it.y } else enemyCenterY
+        val enemyCenterX = if (aliveEnemyTotal > 0) enemySumX / aliveEnemyTotal else state.arenaWidth / 2f
+        val enemyCenterY = if (aliveEnemyTotal > 0) enemySumY / aliveEnemyTotal else 260f
+        if (!hasInfFront) enemyInfFrontY = enemyCenterY
 
         var announcedRout = false
 
         // 2. Update AI Units
         for (i in units.indices) {
             val u = units[i]
-            if (!u.alive || u.isHero) continue
+            if (u.isHero) continue
+            if (!u.alive) {
+                if (u.deathTimer > 0f) {
+                    units[i] = u.copy(
+                        vx = u.vx * 0.84f,
+                        vy = u.vy * 0.84f,
+                        hitFlashTimer = (u.hitFlashTimer - dt).coerceAtLeast(0f),
+                        hitRecoilTimer = (u.hitRecoilTimer - dt).coerceAtLeast(0f),
+                        deathTimer = (u.deathTimer - dt).coerceAtLeast(0f)
+                    )
+                }
+                continue
+            }
 
             val nextCd = (u.attackCooldown - dt).coerceAtLeast(0f)
             val nextSwing = (u.swingAnimTimer - dt).coerceAtLeast(0f)
             val nextFlash = (u.hitFlashTimer - dt).coerceAtLeast(0f)
+            val nextRecoil = (u.hitRecoilTimer - dt).coerceAtLeast(0f)
 
             val lordLowHpRout = state.hasEscapeZones && !u.isPlayerTeam && u.isCommanderLord &&
                 u.hp < u.maxHp * 0.35f && curEnemyCount <= curPlayerCount
-            var nowRouting = u.isRouting || (!u.isPlayerTeam && (massEnemyRout || lordLowHpRout))
+            val nowRouting = u.isRouting || (!u.isPlayerTeam && (massEnemyRout || lordLowHpRout))
             if (nowRouting && !u.isRouting && !announcedRout && killFeed.size < 6) {
                 announcedRout = true
                 killFeed.add(0, "Enemy morale breaks — troops flee toward the Escape Zone!")
             }
 
-            val nearestEnemyIdx = findNearestEnemy(u, units)
+            val nearestEnemyIdx = if (!hasMultiTeam && (u.teamId == 0 || u.teamId == 1)) {
+                val candArr = if (u.teamId == 0) scratch.team1Alive else scratch.team0Alive
+                val candCount = if (u.teamId == 0) scratch.team1Count else scratch.team0Count
+                findNearestEnemyFromIndices(u, units, candArr, candCount)
+            } else {
+                findNearestEnemyFromIndices(u, units, scratch.allAlive, scratch.allAliveCount)
+            }
             val enemy = if (nearestEnemyIdx >= 0) units[nearestEnemyIdx] else null
 
             val order = if (u.isPlayerTeam) {
@@ -1201,9 +1378,13 @@ object BattleEngine {
             var facing = u.facingAngle
             var usedAttack = false
             var curAmmo = u.ammo
+            var curThrowAmmo = u.throwingAmmo
             var curRanged = u.isRanged
             var curRange = u.attackRange
             var curWeaponKind = u.weaponKind
+            var bracedNow = false
+            var horseHaltedByPike = false
+            var selfHpAfterBrace = u.hp
 
             if (nowRouting) {
                 val escapeTargetY = if (state.battleType == BattleType.SIEGE_DEFENSE) state.arenaHeight - 24f else 24f
@@ -1222,15 +1403,17 @@ object BattleEngine {
                 val curGate = gate
                 val isSiegeAttacker = (state.battleType == BattleType.SIEGE_ASSAULT && u.isPlayerTeam) ||
                     (state.battleType == BattleType.SIEGE_DEFENSE && !u.isPlayerTeam)
-                val gateBlocked = curGate != null && !curGate.isBreached && isSiegeAttacker && !u.isRanged && u.y > curGate.y + 18f
-                if (gateBlocked && curGate != null && abs(u.x - curGate.x) < 170f) {
+                if (curGate != null && !curGate.isBreached && isSiegeAttacker && !u.isRanged &&
+                    u.y > curGate.y + 18f && abs(u.x - curGate.x) < 170f
+                ) {
                     val gDist = hypot(curGate.x - u.x, curGate.y - u.y)
                     if (gDist < 62f) {
                         if (nextCd <= 0f) {
-                            gate = curGate.copy(hp = (curGate.hp - u.attack * 0.85f).coerceAtLeast(0f))
+                            val nextGate = curGate.copy(hp = (curGate.hp - u.attack * 0.85f).coerceAtLeast(0f))
+                            gate = nextGate
                             usedAttack = true
                             SoundManager.playHeavyBash()
-                            if (gate?.isBreached == true) killFeed.add(0, "The fortress gate is breached!")
+                            if (nextGate.isBreached) killFeed.add(0, "The fortress gate is breached!")
                         }
                     } else {
                         moveX = (curGate.x - u.x) / gDist
@@ -1267,21 +1450,25 @@ object BattleEngine {
                         }
                         FormationOrder.SKIRMISH -> {
                             if (curRanged && u.isMounted) {
-                                // Cantabrian Circle / Bannerlord Horse Archer Standoff Orbit!
-                                val idealDist = 235f
+                                // Cantabrian Circle & active kiting evade if enemies close inside 148f
                                 val invD = 1f / dist.coerceAtLeast(1f)
                                 val radX = dx * invD
                                 val radY = dy * invD
-                                // Counter-clockwise circle around enemy
                                 val tanX = -radY
                                 val tanY = radX
-                                val radialPush = when {
-                                    dist < idealDist - 40f -> -0.78f
-                                    dist > idealDist + 55f -> 0.72f
-                                    else -> 0.05f
+                                if (dist < 148f) {
+                                    moveX = -radX * 0.88f + tanX * 0.45f
+                                    moveY = -radY * 0.88f + tanY * 0.45f
+                                } else {
+                                    val idealDist = 245f
+                                    val radialPush = when {
+                                        dist < idealDist - 35f -> -0.78f
+                                        dist > idealDist + 55f -> 0.72f
+                                        else -> 0.04f
+                                    }
+                                    moveX = tanX * 0.86f + radX * radialPush
+                                    moveY = tanY * 0.86f + radY * radialPush
                                 }
-                                moveX = tanX * 0.85f + radX * radialPush
-                                moveY = tanY * 0.85f + radY * radialPush
                                 val mNorm = hypot(moveX, moveY).coerceAtLeast(1f)
                                 moveX /= mNorm
                                 moveY /= mNorm
@@ -1304,9 +1491,17 @@ object BattleEngine {
                             }
                         }
                         FormationOrder.CHARGE -> {
-                            if (dist > curRange * 0.85f) {
+                            val minEngageDist = if (u.isMounted) curRange * 0.72f else max(22f, curRange * 0.78f)
+                            if (dist > minEngageDist) {
                                 moveX = dx / dist.coerceAtLeast(1f)
                                 moveY = dy / dist.coerceAtLeast(1f)
+                            } else if (!u.isMounted && dist > 14f && nextCd > 0.25f) {
+                                val strafeSign = if ((u.id.hashCode() and 1) == 0) 1f else -1f
+                                moveX = (-dy / dist) * 0.28f * strafeSign
+                                moveY = (dx / dist) * 0.28f * strafeSign
+                            }
+                            if (!curRanged && u.hasShield && ((dist in 60f..340f) || (dist <= curRange + 16f && nextCd > 0.28f))) {
+                                blocking = true
                             }
                         }
                         FormationOrder.FLANK_LEFT, FormationOrder.FLANK_RIGHT -> {
@@ -1326,9 +1521,11 @@ object BattleEngine {
                                     val invD = 1f / dist.coerceAtLeast(1f)
                                     val radX = dx * invD; val radY = dy * invD
                                     val tanX = -radY * dir; val tanY = radX * dir
-                                    val push = if (dist < 190f) -0.7f else if (dist > 290f) 0.7f else 0f
+                                    val push = if (dist < 148f) -0.92f else if (dist < 200f) -0.65f else if (dist > 290f) 0.7f else 0f
                                     moveX = tanX + radX * push
                                     moveY = tanY + radY * push
+                                    val mn = hypot(moveX, moveY).coerceAtLeast(1f)
+                                    moveX /= mn; moveY /= mn
                                 } else if (dist < 175f) {
                                     moveX = -dx / dist.coerceAtLeast(1f)
                                     moveY = -dy / dist.coerceAtLeast(1f)
@@ -1336,11 +1533,52 @@ object BattleEngine {
                                     moveX = dx / dist.coerceAtLeast(1f)
                                     moveY = dy / dist.coerceAtLeast(1f)
                                 }
-                            } else if (dist > curRange * 0.85f) {
+                            } else if (dist > curRange * 0.80f) {
                                 moveX = dx / dist.coerceAtLeast(1f)
                                 moveY = dy / dist.coerceAtLeast(1f)
                             }
                         }
+                    }
+
+                    // Pike & Spear Anti-Cavalry Brace State
+                    if (!u.isMounted && !curRanged && (u.isAntiCavalry || curWeaponKind == WeaponKind.POLEARM) &&
+                        enemy.isMounted && dist < 175f
+                    ) {
+                        bracedNow = true
+                        if (order == FormationOrder.HOLD_POSITION || order == FormationOrder.SHIELD_WALL) {
+                            moveX *= 0.25f
+                            moveY *= 0.25f
+                        }
+                    }
+
+                    // Throwing Skirmisher Volley (Wildlings, Brigands, Aserai Skirmishers, Legionaries, Faris)
+                    if (!usedAttack && !curRanged && curThrowAmmo > 0 && dist in 58f..215f && nextCd <= 0f) {
+                        usedAttack = true
+                        curThrowAmmo -= 1
+                        SoundManager.playArrowShoot()
+                        val javSpeed = 455f
+                        val ang = facing + (Random.nextFloat() - 0.5f) * 0.07f
+                        val flightTime = (dist / javSpeed).coerceIn(0.10f, 0.65f)
+                        val javVz = (110f * flightTime + 4f).coerceIn(16f, 82f)
+                        projectiles.add(
+                            BattleProjectile(
+                                id = nextProjectileId("j"),
+                                isPlayerTeam = u.isPlayerTeam,
+                                x = u.x + cos(ang) * 14f,
+                                y = u.y + sin(ang) * 14f,
+                                vx = cos(ang) * javSpeed,
+                                vy = sin(ang) * javSpeed,
+                                damage = u.attack * 1.24f,
+                                lifeRemaining = flightTime + 0.25f,
+                                startX = u.x,
+                                startY = u.y,
+                                zHeight = if (u.isMounted) 19f else 14f,
+                                vz = javVz,
+                                teamId = u.teamId,
+                                isJavelin = true,
+                                armorPierce = 0.22f
+                            )
+                        )
                     }
 
                     // Combat Attack & Volley Check
@@ -1350,100 +1588,180 @@ object BattleEngine {
 
                     if (!usedAttack && dist <= curRange && nextCd <= 0f && (!curRanged || volleyWindowOpen)) {
                         usedAttack = true
+                        if (!curRanged) blocking = false
                         val atkBuff = if (u.isPlayerTeam && rallyActive) 1.25f else 1f
                         if (curRanged && curAmmo > 0) {
                             curAmmo -= 1
                             SoundManager.playArrowShoot()
-                            val projSpeed = if (u.isMounted) 480f else 510f
+                            val projSpeed = when {
+                                u.isCrossbow -> 595f
+                                u.isMounted -> 485f
+                                else -> 515f
+                            }
                             val haSkillBonus = if (u.isMounted && u.isPlayerTeam && u.tier >= 4) 0.04f else 0.085f
-                            val spread = (Random.nextFloat() - 0.5f) * haSkillBonus
+                            val spread = (Random.nextFloat() - 0.5f) * (if (u.isCrossbow) 0.045f else haSkillBonus)
                             val ang = facing + spread
-                            val flightTime = (dist / projSpeed).coerceIn(0.18f, 0.95f)
-                            val arcVz = if (!u.isMounted && dist > 160f) (dist * 0.36f).coerceIn(55f, 165f) else 48f
+                            val flightTime = (dist / projSpeed).coerceIn(0.10f, 1.0f)
+                            val arcVz = (110f * flightTime + (if (u.isCrossbow) 2f else 6f)).coerceIn(18f, 118f)
                             projectiles.add(
                                 BattleProjectile(
-                                    id = "proj_${u.id}_${System.nanoTime()}",
+                                    id = nextProjectileId("p"),
                                     isPlayerTeam = u.isPlayerTeam,
                                     x = u.x + cos(ang) * 14f,
                                     y = u.y + sin(ang) * 14f,
                                     vx = cos(ang) * projSpeed,
                                     vy = sin(ang) * projSpeed,
                                     damage = u.attack * atkBuff,
-                                    lifeRemaining = flightTime + 0.25f,
+                                    lifeRemaining = flightTime + 0.28f,
                                     startX = u.x,
                                     startY = u.y,
                                     zHeight = if (u.isMounted) 19f else 13f,
                                     vz = arcVz,
-                                    teamId = u.teamId
+                                    teamId = u.teamId,
+                                    isJavelin = false,
+                                    armorPierce = if (u.isCrossbow) 0.35f else 0f
                                 )
                             )
                             if (curAmmo <= 0) {
                                 curRanged = false
-                                curRange = 38f
-                                curWeaponKind = WeaponKind.ONE_HANDED
+                                curRange = if (u.troopId == "khu_khan_guard") 48f else 38f
+                                curWeaponKind = if (u.troopId == "khu_khan_guard" || u.troopId == "bat_fiann" || u.troopId == "bat_fiann_champion") {
+                                    if (u.troopId == "khu_khan_guard") WeaponKind.POLEARM else WeaponKind.TWO_HANDED
+                                } else WeaponKind.ONE_HANDED
                                 if (u.isPlayerTeam && nextPops.size < 20 && Random.nextFloat() < 0.25f) {
                                     nextPops.add(DamagePop("NO ARROWS -> MELEE!", u.x, u.y - 20f, 0xFFF3D58DL))
                                 }
                             }
                         } else if (nearestEnemyIdx >= 0 && dist <= curRange) {
                             val currentSpeed = hypot(u.vx, u.vy)
+                            val enemySpeed = hypot(enemy.vx, enemy.vy)
                             val chargeBonus = if (u.isMounted && currentSpeed > 85f) {
                                 if (curWeaponKind == WeaponKind.POLEARM) 1.65f else 1.38f
                             } else 1f
+                            val isAntiCavHit = !u.isMounted && (u.isAntiCavalry || curWeaponKind == WeaponKind.POLEARM) && enemy.isMounted
+                            val antiCavMult = if (isAntiCavHit) 1.70f else 1f
+                            val braceSpeedDmg = if (isAntiCavHit && enemySpeed > 75f) enemySpeed * 0.14f else 0f
                             val isFlank = isFlankingStrike(u.x, u.y, enemy)
                             val flankBonus = if (isFlank) 1.32f else 1f
-                            val dmg = u.attack * atkBuff * chargeBonus * flankBonus
+                            val dmg = (u.attack * atkBuff * chargeBonus * antiCavMult * flankBonus) + braceSpeedDmg
                             val blocked = enemy.isBlocking && !isFlank
-                            val mitigated = (dmg - enemy.armor * 0.35f).coerceAtLeast(5f) * (if (blocked) 0.35f else 1f)
+                            val blockFactor = when {
+                                !blocked -> 1f
+                                curWeaponKind == WeaponKind.TWO_HANDED -> 0.58f // 2H weapons break/bleed through shields
+                                else -> 0.34f
+                            }
+                            val mitigated = (dmg - enemy.armor * 0.34f).coerceAtLeast(5f) * blockFactor
                             val newHp = enemy.hp - mitigated
                             if (blocked) SoundManager.playShieldBlock() else SoundManager.playSwordClash()
 
                             if (nextParticles.size < 85 && Random.nextFloat() < 0.42f) {
                                 spawnSparks(nextParticles, enemy.x, enemy.y, if (enemy.isBlocking) 0xFFF3D58DL else 0xFFA62626L, 2)
                             }
-                            if (isFlank && nextPops.size < 20 && Random.nextFloat() < 0.28f) {
-                                nextPops.add(DamagePop("FLANK -${mitigated.toInt()}", enemy.x, enemy.y - 18f, 0xFFFFD166L))
+                            if ((isFlank || isAntiCavHit) && nextPops.size < 20 && Random.nextFloat() < 0.35f) {
+                                val lbl = if (isAntiCavHit) "PIKE COUNTER -${mitigated.toInt()}!" else "FLANK -${mitigated.toInt()}"
+                                nextPops.add(DamagePop(lbl, enemy.x, enemy.y - 18f, if (isAntiCavHit) 0xFF7BE0AD else 0xFFFFD166L))
                             }
                             if (newHp <= 0f) {
                                 SoundManager.playDeathToll()
-                                units[nearestEnemyIdx] = enemy.copy(hp = 0f, alive = false, hitFlashTimer = 0.2f)
-                                if (units[nearestEnemyIdx].isHero) {
-                                    killFeed.add(0, "${enemy.name} fell in battle!")
+                                val slain = enemy.isCommanderLord && state.battleType != BattleType.TOURNAMENT && Random.nextFloat() < 0.12f
+                                units[nearestEnemyIdx] = enemy.copy(hp = 0f, alive = false, hitFlashTimer = 0.2f, hitRecoilTimer = 0.24f, deathTimer = 6.5f, slainInBattle = slain)
+                                if (units[nearestEnemyIdx].isHero || slain) {
+                                    killFeed.add(0, if (slain) "CRITICAL! ${enemy.name} was slain in battle!" else "${enemy.name} fell in battle!")
                                 }
                             } else {
-                                units[nearestEnemyIdx] = enemy.copy(hp = newHp, hitFlashTimer = 0.14f)
+                                units[nearestEnemyIdx] = enemy.copy(
+                                    hp = newHp,
+                                    vx = if (isAntiCavHit && enemySpeed > 75f) enemy.vx * 0.15f else enemy.vx,
+                                    vy = if (isAntiCavHit && enemySpeed > 75f) enemy.vy * 0.15f else enemy.vy,
+                                    hitFlashTimer = 0.14f,
+                                    hitRecoilTimer = if (isAntiCavHit) 0.34f else 0.18f
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // Soft separation from teammates so troops form a crisp legible 2D battle line
+            // O(N) spatial-grid personal-space separation + cavalry charge trample vs Pike Wall counter
             var sepX = 0f
             var sepY = 0f
-            for (j in units.indices) {
-                if (i == j) continue
-                val other = units[j]
-                if (!other.alive) continue
-                val sdx = u.x - other.x
-                val sdy = u.y - other.y
-                val sd2 = sdx * sdx + sdy * sdy
-                if (sd2 in 0.1f..576f) {
-                    val sd = sqrt(sd2)
-                    sepX += (sdx / sd) * (24f - sd) * 0.06f
-                    sepY += (sdy / sd) * (24f - sd) * 0.06f
+            val uSpeed = hypot(u.vx, u.vy)
+            val uCellX = (u.x / GRID_CELL_SIZE).toInt().coerceIn(0, scratch.cols - 1)
+            val uCellY = (u.y / GRID_CELL_SIZE).toInt().coerceIn(0, scratch.rows - 1)
+            val minCx = (uCellX - 1).coerceAtLeast(0)
+            val maxCx = (uCellX + 1).coerceAtMost(scratch.cols - 1)
+            val minCy = (uCellY - 1).coerceAtLeast(0)
+            val maxCy = (uCellY + 1).coerceAtMost(scratch.rows - 1)
+            for (cy in minCy..maxCy) {
+                val rowOff = cy * scratch.cols
+                for (cx in minCx..maxCx) {
+                    var j = scratch.cellHead[rowOff + cx]
+                    while (j >= 0) {
+                        if (j != i) {
+                            val other = units[j]
+                            if (other.alive) {
+                                val sdx = u.x - other.x
+                                val sdy = u.y - other.y
+                                val minSep = if (u.isMounted || other.isMounted) 28f else 20f
+                                val sd2 = sdx * sdx + sdy * sdy
+                                if (sd2 in 0.05f..(minSep * minSep)) {
+                                    val sd = sqrt(sd2)
+                                    val overlap = (minSep - sd) / minSep
+                                    sepX += (sdx / sd) * overlap * 3.6f
+                                    sepY += (sdy / sd) * overlap * 3.6f
+                                    if (u.isMounted && !other.isMounted && other.teamId != u.teamId && uSpeed > 82f && other.hitRecoilTimer <= 0.02f) {
+                                        if ((other.isBraced || other.isAntiCavalry) && !other.isRouting) {
+                                            // Pike/Spear Wall halts cavalry charge and wounds the charging horseman!
+                                            horseHaltedByPike = true
+                                            val counterDmg = (other.attack * 1.45f + uSpeed * 0.14f - u.armor * 0.22f).coerceAtLeast(14f)
+                                            selfHpAfterBrace -= counterDmg
+                                            SoundManager.playHeavyBash()
+                                            if (nextPops.size < 20) {
+                                                nextPops.add(DamagePop("PIKE BRACE -${counterDmg.toInt()}!", u.x, u.y - 22f, 0xFF7BE0AD))
+                                            }
+                                        } else {
+                                            val trampleDmg = (4f + uSpeed * 0.045f - other.armor * 0.12f).coerceAtLeast(2f)
+                                            val nhp = other.hp - trampleDmg
+                                            if (nhp <= 0f) {
+                                                units[j] = other.copy(hp = 0f, alive = false, hitFlashTimer = 0.2f, hitRecoilTimer = 0.26f, deathTimer = 6.5f)
+                                            } else {
+                                                units[j] = other.copy(
+                                                    hp = nhp,
+                                                    x = (other.x - (sdx / sd) * 14f).coerceIn(28f, state.arenaWidth - 28f),
+                                                    y = (other.y - (sdy / sd) * 14f).coerceIn(28f, state.arenaHeight - 28f),
+                                                    hitFlashTimer = 0.14f,
+                                                    hitRecoilTimer = 0.28f
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        j = scratch.nextInCell[j]
+                    }
                 }
             }
 
-            val spdMult = (if (nowRouting) 1.15f else if (blocking) 0.52f else 1f) * (if (u.isPlayerTeam && rallyActive) 1.18f else 1f)
-            val vx = (moveX * u.baseSpeed * spdMult) + sepX * 26f
-            val vy = (moveY * u.baseSpeed * spdMult) + sepY * 26f
-            if (u.isMounted && hypot(vx, vy) > 108f && Random.nextFloat() < 0.02f) {
+            if (selfHpAfterBrace <= 0f) {
+                SoundManager.playDeathToll()
+                val slain = u.isCommanderLord && state.battleType != BattleType.TOURNAMENT && Random.nextFloat() < 0.12f
+                units[i] = u.copy(hp = 0f, alive = false, hitFlashTimer = 0.2f, hitRecoilTimer = 0.26f, deathTimer = 6.5f, slainInBattle = slain)
+                continue
+            }
+
+            val unshieldedRushBoost = if (!u.hasShield && !curRanged && !u.isMounted && enemy?.isRanged == true) 1.12f else 1f
+            val spdMult = (if (nowRouting) 1.15f else if (blocking) 0.56f else 1f) * unshieldedRushBoost * (if (u.isPlayerTeam && rallyActive) 1.18f else 1f)
+            val vx = if (horseHaltedByPike) 0f else (moveX * u.baseSpeed * spdMult) + sepX * 48f
+            val vy = if (horseHaltedByPike) 0f else (moveY * u.baseSpeed * spdMult) + sepY * 48f
+            if (u.isMounted && (vx * vx + vy * vy) > 11664f && Random.nextFloat() < 0.02f) {
                 SoundManager.playCavalryCharge()
             }
             val rawNx = (u.x + vx * dt).coerceIn(28f, state.arenaWidth - 28f)
             val rawNy = (u.y + vy * dt).coerceIn(28f, state.arenaHeight - 28f)
-            val (nx, ny) = resolveCollisions(rawNx, rawNy, 12f, state.obstacles, gate)
+            resolveCollisionsOut(rawNx, rawNy, 12f, state.obstacles, gate, resolveOut)
+            val nx = resolveOut[0]
+            val ny = resolveOut[1]
 
             val reachedEnemyEscape = nowRouting && (
                 if (state.battleType == BattleType.SIEGE_DEFENSE) ny >= state.arenaHeight - 62f else ny <= 62f
@@ -1455,28 +1773,52 @@ object BattleEngine {
                 )
             }
 
+            val moveMag = hypot(moveX, moveY)
+            val desiredFacing = if (u.isMounted && moveMag > 0.15f) {
+                atan2(moveY, moveX)
+            } else if (!nowRouting && enemy != null && (blocking || curRanged || moveMag < 0.1f || hypot(enemy.x - u.x, enemy.y - u.y) < 165f)) {
+                facing
+            } else if (moveMag > 0.1f) {
+                atan2(moveY, moveX)
+            } else {
+                facing
+            }
+            val smoothFacing = lerpAngleRad(u.facingAngle, desiredFacing, min(1f, dt * (if (u.isMounted) 6.5f else 10.5f)))
+
+            val aiCooldown = if (curRanged) {
+                if (u.isCrossbow) 1.95f else 1.38f
+            } else when (curWeaponKind) {
+                WeaponKind.TWO_HANDED -> 1.15f
+                WeaponKind.POLEARM -> 1.05f
+                else -> 0.92f
+            }
+            val aiSwingDur = if (curRanged) 0.30f else if (curWeaponKind == WeaponKind.TWO_HANDED) 0.42f else 0.36f
             units[i] = u.copy(
                 x = nx,
                 y = ny,
                 vx = vx,
                 vy = vy,
-                facingAngle = facing,
-                isBlocking = blocking,
+                hp = selfHpAfterBrace,
+                facingAngle = smoothFacing,
+                isBlocking = blocking && u.hasShield,
+                isBraced = bracedNow,
                 ammo = curAmmo,
+                throwingAmmo = curThrowAmmo,
                 isRanged = curRanged,
                 attackRange = curRange,
                 weaponKind = curWeaponKind,
-                attackCooldown = if (usedAttack) (if (curRanged) 1.45f else 0.78f) else nextCd,
-                swingAnimTimer = if (usedAttack) 0.22f else nextSwing,
-                hitFlashTimer = nextFlash,
+                attackCooldown = if (usedAttack) aiCooldown else nextCd,
+                swingAnimTimer = if (usedAttack) aiSwingDur else nextSwing,
+                hitFlashTimer = if (horseHaltedByPike) 0.22f else nextFlash,
+                hitRecoilTimer = if (horseHaltedByPike) 0.40f else nextRecoil,
                 isRouting = nowRouting,
                 escaped = u.escaped || reachedEnemyEscape,
                 alive = if (reachedEnemyEscape) false else u.alive
             )
         }
 
-        // 3. Step Parabolic Projectiles (gravity + zHeight clears friendly heads!)
-        val survivingProjectiles = mutableListOf<BattleProjectile>()
+        // 3. Step Parabolic Projectiles (spatial-grid hit test + Bannerlord Shield vs Unshielded Vulnerability!)
+        val survivingProjectiles = if (projectiles.isEmpty()) mutableListOf() else ArrayList<BattleProjectile>(projectiles.size)
         for (p in projectiles) {
             val rem = p.lifeRemaining - dt
             if (rem <= 0f) continue
@@ -1486,34 +1828,70 @@ object BattleEngine {
             val nextZ = (p.zHeight + p.vz * dt).coerceAtLeast(0f)
             if (px < 0f || px > state.arenaWidth || py < 0f || py > state.arenaHeight) continue
 
-            val hitWall = nextZ < 42f && state.obstacles.any { obs ->
-                obs.kind != ObstacleKind.TREE && hypot(px - obs.x, py - obs.y) < obs.radius
+            var hitWall = false
+            if (nextZ < 42f) {
+                for (obs in state.obstacles) {
+                    if (obs.kind == ObstacleKind.TREE) continue
+                    val odx = px - obs.x
+                    val ody = py - obs.y
+                    if (odx * odx + ody * ody < obs.radius * obs.radius) {
+                        hitWall = true
+                        break
+                    }
+                }
             }
             if (hitWall) continue
 
             var hitTarget = false
             if (nextZ <= 34f) {
-                for (uIdx in units.indices) {
-                    val u = units[uIdx]
-                    if (!u.alive || u.teamId == p.teamId) continue
-                    if (hypot(px - u.x, py - u.y) < 16f) {
-                        val blocked = u.isBlocking || (u.hasShield && Random.nextFloat() < 0.28f)
-                        val shieldCut = if (blocked) 0.30f else 1f
-                        val dmg = ((p.damage - u.armor * 0.28f).coerceAtLeast(6f)) * shieldCut
-                        val nextHp = u.hp - dmg
-                        if (blocked) SoundManager.playShieldBlock() else SoundManager.playSwordClash()
-                        if (nextParticles.size < 85) {
-                            spawnSparks(nextParticles, u.x, u.y, 0xFFA62626L, 3)
+                val pCellX = (px / GRID_CELL_SIZE).toInt().coerceIn(0, scratch.cols - 1)
+                val pCellY = (py / GRID_CELL_SIZE).toInt().coerceIn(0, scratch.rows - 1)
+                val minCx = (pCellX - 1).coerceAtLeast(0)
+                val maxCx = (pCellX + 1).coerceAtMost(scratch.cols - 1)
+                val minCy = (pCellY - 1).coerceAtLeast(0)
+                val maxCy = (pCellY + 1).coerceAtMost(scratch.rows - 1)
+                cellSearch@ for (cy in minCy..maxCy) {
+                    val rowOff = cy * scratch.cols
+                    for (cx in minCx..maxCx) {
+                        var uIdx = scratch.cellHead[rowOff + cx]
+                        while (uIdx >= 0) {
+                            val u = units[uIdx]
+                            if (u.alive && u.teamId != p.teamId) {
+                                val udx = px - u.x
+                                val udy = py - u.y
+                                if (udx * udx + udy * udy < 256f) {
+                                    val incomingAng = atan2(p.startY - u.y, p.startX - u.x)
+                                    val isFrontal = angleDeltaAbs(incomingAng, u.facingAngle) <= 1.75f
+                                    val blocked = u.hasShield && isFrontal && (u.isBlocking || Random.nextFloat() < 0.34f)
+                                    val shieldCut = when {
+                                        !blocked -> if (!u.hasShield) 1.25f else 1f // Unshielded units take +25% exposed ranged damage!
+                                        p.isJavelin -> 0.55f // Javelins punch hard into shields
+                                        u.isBlocking -> 0.18f // Active Shield Wall / Block stops most arrows
+                                        else -> 0.30f
+                                    }
+                                    val effArmor = u.armor * (1f - p.armorPierce.coerceIn(0f, 0.7f))
+                                    val dmg = ((p.damage - effArmor * 0.28f).coerceAtLeast(6f)) * shieldCut
+                                    val nextHp = u.hp - dmg
+                                    if (blocked) SoundManager.playShieldBlock() else SoundManager.playSwordClash()
+                                    if (nextParticles.size < 85) {
+                                        spawnSparks(nextParticles, u.x, u.y, if (blocked) 0xFFF3D58DL else 0xFFA62626L, 3)
+                                    }
+                                    if (nextHp <= 0f) {
+                                        SoundManager.playDeathToll()
+                                        val slain = u.isCommanderLord && state.battleType != BattleType.TOURNAMENT && Random.nextFloat() < 0.12f
+                                        units[uIdx] = u.copy(hp = 0f, alive = false, hitFlashTimer = 0.2f, hitRecoilTimer = 0.24f, deathTimer = 6.5f, slainInBattle = slain)
+                                        if (u.isHero || slain) {
+                                            killFeed.add(0, if (slain) "CRITICAL! ${u.name} was slain by a missile!" else "${u.name} was struck down by a missile!")
+                                        }
+                                    } else {
+                                        units[uIdx] = u.copy(hp = nextHp, hitFlashTimer = 0.12f, hitRecoilTimer = 0.16f)
+                                    }
+                                    hitTarget = true
+                                    break@cellSearch
+                                }
+                            }
+                            uIdx = scratch.nextInCell[uIdx]
                         }
-                        if (nextHp <= 0f) {
-                            SoundManager.playDeathToll()
-                            units[uIdx] = u.copy(hp = 0f, alive = false, hitFlashTimer = 0.2f)
-                            if (u.isHero) killFeed.add(0, "${u.name} was struck down by an arrow!")
-                        } else {
-                            units[uIdx] = u.copy(hp = nextHp, hitFlashTimer = 0.12f)
-                        }
-                        hitTarget = true
-                        break
                     }
                 }
             }
@@ -1538,8 +1916,14 @@ object BattleEngine {
                 val pPool = nextPlayerReserves.size + curPlayerAlive
                 val ePool = nextEnemyReserves.size + curEnemyAlive
                 val totalRemaining = (pPool + ePool).coerceAtLeast(1)
+                val reserveForEnemy = if (curEnemyAlive == 0 && nextEnemyReserves.isNotEmpty()) {
+                    min(openSlots, min(6, nextEnemyReserves.size)).let { need ->
+                        if (nextPlayerReserves.isNotEmpty() && openSlots > 1) min(need, openSlots - 1) else need
+                    }
+                } else 0
+                val maxPlayerBatch = (openSlots - reserveForEnemy).coerceAtLeast(0)
                 val targetActiveP = (MAX_TOTAL_BATTLE_UNITS * pPool.toFloat() / totalRemaining).roundToInt()
-                val desiredP = (targetActiveP - curPlayerAlive).coerceIn(0, min(openSlots, nextPlayerReserves.size))
+                val desiredP = (targetActiveP - curPlayerAlive).coerceIn(0, min(maxPlayerBatch, nextPlayerReserves.size))
                 val batchP = min(desiredP, 18)
                 val batchE = min(openSlots - batchP, min(nextEnemyReserves.size, 18))
 
@@ -1580,13 +1964,21 @@ object BattleEngine {
             }
         }
 
-        // 5. Victory / Defeat Check & Escape Zone Proximity
-        val heroAfter = units.firstOrNull { it.isHero }
+        // 5. Victory / Defeat Check & Escape Zone Proximity (single pass)
+        var heroAfter: BattleUnit? = null
+        var activePlayerCount = 0
+        var activeEnemyCount = 0
+        for (u in units) {
+            if (u.isHero) heroAfter = u
+            if (u.alive) {
+                if (u.isPlayerTeam) activePlayerCount++ else activeEnemyCount++
+            }
+        }
         val playerInEscapeZone = state.hasEscapeZones && heroAfter != null && heroAfter.alive && (
             if (state.battleType == BattleType.SIEGE_DEFENSE) heroAfter.y <= 76f else heroAfter.y >= state.arenaHeight - 76f
             )
-        val playerAlive = units.count { it.isPlayerTeam && it.alive } + nextPlayerReserves.size
-        val enemyAlive = units.count { !it.isPlayerTeam && it.alive } + nextEnemyReserves.size
+        val playerAlive = activePlayerCount + nextPlayerReserves.size
+        val enemyAlive = activeEnemyCount + nextEnemyReserves.size
         val heroDead = heroAfter?.alive == false
         val finished = enemyAlive == 0 || playerAlive == 0 || (state.battleType == BattleType.TOURNAMENT && heroDead)
         val playerWon = enemyAlive == 0 && !(state.battleType == BattleType.TOURNAMENT && heroDead)
@@ -1613,46 +2005,66 @@ object BattleEngine {
         )
     }
 
-    private fun resolveCollisions(
+    private fun resolveCollisionsOut(
         x: Float,
         y: Float,
         unitRadius: Float,
         obstacles: List<BattleObstacle>,
-        gate: SiegeGateState?
-    ): Pair<Float, Float> {
+        gate: SiegeGateState?,
+        outBuf: FloatArray
+    ) {
         var rx = x
         var ry = y
-        for (obs in obstacles) {
+        for (i in obstacles.indices) {
+            val obs = obstacles[i]
             val dx = rx - obs.x
             val dy = ry - obs.y
-            val dist = hypot(dx, dy)
             val minD = obs.radius + unitRadius
-            if (dist < minD && dist > 0.01f) {
+            val d2 = dx * dx + dy * dy
+            if (d2 < minD * minD && d2 > 0.0001f) {
+                val dist = sqrt(d2)
                 rx = obs.x + (dx / dist) * minD
                 ry = obs.y + (dy / dist) * minD
             }
         }
         if (gate != null && !gate.isBreached) {
-            if (abs(rx - gate.x) < gate.width / 2f + unitRadius && abs(ry - gate.y) < 18f + unitRadius) {
+            if (abs(rx - gate.x) < gate.width * 0.5f + unitRadius && abs(ry - gate.y) < 18f + unitRadius) {
                 ry = if (ry >= gate.y) gate.y + 18f + unitRadius else gate.y - 18f - unitRadius
             }
         }
-        return rx to ry
+        outBuf[0] = rx
+        outBuf[1] = ry
     }
 
-    private fun findNearestEnemy(unit: BattleUnit, units: List<BattleUnit>): Int {
+    private fun findNearestEnemyFromIndices(
+        unit: BattleUnit,
+        units: List<BattleUnit>,
+        indices: IntArray,
+        count: Int
+    ): Int {
         var bestIdx = -1
         var bestDist = Float.MAX_VALUE
-        for (i in units.indices) {
+        var k = 0
+        while (k < count) {
+            val i = indices[k++]
             val other = units[i]
             if (!other.alive || other.teamId == unit.teamId) continue
-            val d = (other.x - unit.x) * (other.x - unit.x) + (other.y - unit.y) * (other.y - unit.y)
+            val dx = other.x - unit.x
+            val dy = other.y - unit.y
+            val d = dx * dx + dy * dy
             if (d < bestDist) {
                 bestDist = d
                 bestIdx = i
             }
         }
         return bestIdx
+    }
+
+    private fun lerpAngleRad(from: Float, to: Float, alpha: Float): Float {
+        var diff = to - from
+        while (diff > PI.toFloat()) diff -= 2f * PI.toFloat()
+        while (diff < -PI.toFloat()) diff += 2f * PI.toFloat()
+        return from + diff * alpha.coerceIn(0f, 1f)
     }
 
     fun buildResultFromBattle(campaign: CampaignState, battle: BattleState): BattleResult {
@@ -1666,7 +2078,7 @@ object BattleEngine {
 
         if (battle.battleType != BattleType.TOURNAMENT) {
             val deadCounts = battle.units
-                .filter { it.isPlayerTeam && !it.isHero && !it.isCompanion && !it.alive }
+                .filter { it.isPlayerTeam && !it.isHero && !it.isCompanion && !it.isAlliedReinforcement && !it.alive }
                 .groupingBy { it.troopId }
                 .eachCount()
 
@@ -1720,6 +2132,9 @@ object BattleEngine {
             Random.nextFloat() < 0.25f
 
         val commanderEscaped = battle.units.any { it.isCommanderLord && it.escaped }
+        val commanderSlain = campaign.battleDeathEnabled &&
+            battle.battleType != BattleType.TOURNAMENT &&
+            battle.units.any { it.isCommanderLord && !it.escaped && it.slainInBattle }
         val troopXpMult = if (BannerlordProgressionEngine.hasPerk(campaign.hero, "perk_ldr_inspire")) 1.25f else 1f
         return BattleResult(
             victory = battle.playerWon,
@@ -1740,6 +2155,7 @@ object BattleEngine {
             troopXpGained = ((if (battle.playerWon) 70 + enemyTotal * 7 else 25) * troopXpMult).roundToInt(),
             heroFatalBlow = heroFatal,
             enemyCommanderEscaped = commanderEscaped,
+            enemyCommanderSlainInBattle = commanderSlain,
             participatingRulerIds = battle.participatingRulerIds
         )
     }

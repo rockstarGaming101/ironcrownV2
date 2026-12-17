@@ -53,8 +53,8 @@ fun TournamentScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(ForgedIron)
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onExitTournament, modifier = Modifier.minimumInteractiveComponentSize()) {
@@ -72,10 +72,10 @@ fun TournamentScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .windowInsetsPadding(WindowInsets.navigationBars)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Image(
                 painter = painterResource(id = R.drawable.img_tournament_arena_1796799555640),
@@ -83,7 +83,7 @@ fun TournamentScreen(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(135.dp)
+                    .height(92.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .border(1.5.dp, BurnishedGold, RoundedCornerShape(10.dp))
             )

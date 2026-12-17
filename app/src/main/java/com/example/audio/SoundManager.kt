@@ -7,6 +7,7 @@ import android.media.AudioTrack
 import android.media.MediaPlayer
 import com.example.R
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.exp
@@ -24,6 +25,8 @@ object SoundManager {
 
     private const val SAMPLE_RATE = 22050
     private val sfxExecutor = Executors.newFixedThreadPool(3)
+    private val musicExecutor = Executors.newSingleThreadExecutor()
+    private val activeSfxCount = AtomicInteger(0)
     private val musicLock = Any()
 
     private var appContext: Context? = null
@@ -86,12 +89,15 @@ object SoundManager {
 
     fun onAppPaused() {
         isAppBackgrounded = true
-        synchronized(musicLock) {
-            try {
-                if (mediaPlayer?.isPlaying == true) {
-                    mediaPlayer?.pause()
+        isPlayerMarching = false
+        musicExecutor.execute {
+            synchronized(musicLock) {
+                try {
+                    if (mediaPlayer?.isPlaying == true) {
+                        mediaPlayer?.pause()
+                    }
+                } catch (_: Throwable) {
                 }
-            } catch (_: Throwable) {
             }
         }
     }
@@ -110,75 +116,92 @@ object SoundManager {
         MusicMode.NONE -> 0
     }
 
+    private fun applyMusicVolumeLocked() {
+        val vol = when {
+            desiredMode == MusicMode.BATTLE -> 0.34f
+            isInsideSettlement -> 0.28f
+            else -> 0.42f
+        }
+        try {
+            mediaPlayer?.setVolume(vol, vol)
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun updateMusicVolume() {
-        synchronized(musicLock) {
-            val vol = when {
-                desiredMode == MusicMode.BATTLE -> 0.34f
-                isInsideSettlement -> 0.28f
-                else -> 0.42f
-            }
-            try {
-                mediaPlayer?.setVolume(vol, vol)
-            } catch (_: Throwable) {
+        musicExecutor.execute {
+            synchronized(musicLock) {
+                applyMusicVolumeLocked()
             }
         }
     }
 
     private fun ensureMusicRunning() {
-        val ctx = appContext ?: return
-        val targetRes = resIdForMode(desiredMode)
-        if (targetRes == 0) {
-            stopMusicLoopOnly()
-            return
-        }
-        synchronized(musicLock) {
-            try {
-                if (mediaPlayer != null && activeResId == targetRes) {
-                    if (mediaPlayer?.isPlaying != true) {
-                        mediaPlayer?.start()
-                    }
-                    updateMusicVolume()
-                    return
+        musicExecutor.execute {
+            val ctx = appContext ?: return@execute
+            synchronized(musicLock) {
+                if (isMuted || isAppBackgrounded || desiredMode == MusicMode.NONE) {
+                    stopMusicLocked()
+                    return@execute
                 }
-                mediaPlayer?.run {
-                    try {
-                        if (isPlaying) stop()
-                    } catch (_: Throwable) {
-                    }
-                    release()
+                val targetRes = resIdForMode(desiredMode)
+                if (targetRes == 0) {
+                    stopMusicLocked()
+                    return@execute
                 }
-                mediaPlayer = null
-                activeResId = 0
+                try {
+                    if (mediaPlayer != null && activeResId == targetRes) {
+                        if (mediaPlayer?.isPlaying != true) {
+                            mediaPlayer?.start()
+                        }
+                        applyMusicVolumeLocked()
+                        return@execute
+                    }
+                    stopMusicLocked()
 
-                val player = MediaPlayer.create(ctx, targetRes) ?: return
-                player.isLooping = true
-                val vol = when {
-                    desiredMode == MusicMode.BATTLE -> 0.34f
-                    isInsideSettlement -> 0.28f
-                    else -> 0.42f
+                    val player = MediaPlayer.create(ctx, targetRes) ?: return@execute
+                    if (isMuted || isAppBackgrounded || resIdForMode(desiredMode) != targetRes) {
+                        try {
+                            player.release()
+                        } catch (_: Throwable) {
+                        }
+                        return@execute
+                    }
+                    player.isLooping = true
+                    val vol = when {
+                        desiredMode == MusicMode.BATTLE -> 0.34f
+                        isInsideSettlement -> 0.28f
+                        else -> 0.42f
+                    }
+                    player.setVolume(vol, vol)
+                    player.start()
+                    mediaPlayer = player
+                    activeResId = targetRes
+                } catch (_: Throwable) {
+                    activeResId = 0
+                    mediaPlayer = null
                 }
-                player.setVolume(vol, vol)
-                player.start()
-                mediaPlayer = player
-                activeResId = targetRes
-            } catch (_: Throwable) {
-                activeResId = 0
-                mediaPlayer = null
             }
         }
     }
 
+    private fun stopMusicLocked() {
+        try {
+            mediaPlayer?.let { p ->
+                if (p.isPlaying) p.stop()
+                p.release()
+            }
+        } catch (_: Throwable) {
+        } finally {
+            mediaPlayer = null
+            activeResId = 0
+        }
+    }
+
     private fun stopMusicLoopOnly() {
-        synchronized(musicLock) {
-            try {
-                mediaPlayer?.let { p ->
-                    if (p.isPlaying) p.stop()
-                    p.release()
-                }
-            } catch (_: Throwable) {
-            } finally {
-                mediaPlayer = null
-                activeResId = 0
+        musicExecutor.execute {
+            synchronized(musicLock) {
+                stopMusicLocked()
             }
         }
     }
@@ -488,16 +511,24 @@ object SoundManager {
     }
 
     private fun playAsync(generator: () -> ShortArray) {
+        if (isMuted || isAppBackgrounded) return
+        if (activeSfxCount.get() >= 3) return
         sfxExecutor.execute {
+            if (isMuted || isAppBackgrounded) return@execute
+            if (activeSfxCount.incrementAndGet() > 3) {
+                activeSfxCount.decrementAndGet()
+                return@execute
+            }
             var track: AudioTrack? = null
             try {
                 val samples = generator()
-                val minBuf = AudioTrack.getMinBufferSize(
+                val rawMinBuf = AudioTrack.getMinBufferSize(
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_OUT_MONO,
                     AudioFormat.ENCODING_PCM_16BIT
-                ).coerceAtLeast(2048)
-                val bufferBytes = maxOf(samples.size * 2, minBuf)
+                )
+                if (rawMinBuf <= 0) return@execute
+                val bufferBytes = maxOf(samples.size * 2, rawMinBuf.coerceAtLeast(2048))
 
                 track = AudioTrack.Builder()
                     .setAudioAttributes(
@@ -517,9 +548,12 @@ object SoundManager {
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
 
+                if (track.state != AudioTrack.STATE_INITIALIZED) {
+                    return@execute
+                }
                 track.play()
                 track.write(samples, 0, samples.size)
-                val durationMs = (samples.size * 1000L) / SAMPLE_RATE + 50L
+                val durationMs = ((samples.size * 1000L) / SAMPLE_RATE + 30L).coerceAtMost(900L)
                 Thread.sleep(durationMs)
             } catch (_: Throwable) {
             } finally {
@@ -528,6 +562,7 @@ object SoundManager {
                     track?.release()
                 } catch (_: Throwable) {
                 }
+                activeSfxCount.decrementAndGet()
             }
         }
     }

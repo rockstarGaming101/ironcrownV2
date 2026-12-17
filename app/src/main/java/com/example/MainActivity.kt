@@ -1,9 +1,15 @@
 package com.example
 
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -65,10 +71,57 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        configureLandscapeGamingWindow()
         setContent {
             IroncrownTheme {
                 IroncrownApp()
             }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            val barsVisible = ViewCompat.getRootWindowInsets(window.decorView)
+                ?.isVisible(WindowInsetsCompat.Type.systemBars()) != false
+            if (barsVisible) {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    hide(WindowInsetsCompat.Type.systemBars())
+                    systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun configureLandscapeGamingWindow() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay
+        val preferredModeId = activeDisplay?.let { disp ->
+            val currentMode = disp.mode
+            val mode60Hz = disp.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .minByOrNull { kotlin.math.abs(it.refreshRate - 60f) }
+            if (mode60Hz != null && mode60Hz.modeId != currentMode.modeId) mode60Hz.modeId else null
+        }
+
+        window.attributes = window.attributes.apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            // Lock refresh rate strictly to 60 Hz for consistent frame pacing and thermals on mobile GPUs
+            preferredRefreshRate = 60f
+            if (preferredModeId != null) {
+                preferredDisplayModeId = preferredModeId
+            }
+        }
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
     }
 }
@@ -113,7 +166,7 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
             AppScreen.CHARACTER_CREATION -> {
                 BannerlordCreationScreen(
                     onBack = viewModel::goToTitle,
-                    onConfirmCreate = { name, culture, background, sigil, colorHex, stageIds, age, isFemale ->
+                    onConfirmCreate = { name, culture, background, sigil, colorHex, stageIds, age, isFemale, skipTutorial ->
                         viewModel.startNewCampaign(
                             heroName = name,
                             culture = culture,
@@ -122,7 +175,8 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                             bannerColorHex = colorHex,
                             stageIds = stageIds,
                             age = age,
-                            isFemale = isFemale
+                            isFemale = isFemale,
+                            skipTutorial = skipTutorial
                         )
                     }
                 )
@@ -167,6 +221,8 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         onOpenEncyclopedia = viewModel::openEncyclopedia,
                         onTalkToParty = viewModel::openConversationWithWorldParty,
                         onOpenBannerCustomizer = viewModel::openBannerCustomizer,
+                        onSkipTutorial = { viewModel.completeOrSkipTutorial(true) },
+                        onEstablishClan = viewModel::establishClan,
                         onExitToTitle = viewModel::goToTitle
                     )
                 }
@@ -206,7 +262,9 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         onStartTournament = viewModel::openTournamentLobby,
                         onJoinMercenary = viewModel::joinFactionAsMercenary,
                         onSwearVassal = viewModel::swearVassalage,
-                        onTalkToNoble = { viewModel.openConversationWithNoble(it) }
+                        onTalkToNoble = { viewModel.openConversationWithNoble(it) },
+                        onAcceptNotableQuest = viewModel::acceptQuestFromNotable,
+                        onTalkToCompanion = viewModel::openConversationWithCompanion
                     )
 
                     val prof = uiState.activeProfession
@@ -255,7 +313,6 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         onInvestFocus = viewModel::investFocus,
                         onUnlockPerk = viewModel::unlockPerk,
                         onAssignClanRole = viewModel::assignClanRole,
-                        onSpendIntimateTime = viewModel::spendIntimateTime,
                         onRecallCaravan = viewModel::recallCaravan,
                         onEquipOwnedGear = viewModel::buyAndEquipItem,
                         onClaimQuest = viewModel::claimQuestReward,
@@ -280,7 +337,18 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         onTogglePolicy = viewModel::toggleKingdomPolicy,
                         onAssembleArmy = viewModel::assembleRoyalArmy,
                         onOpenBannerCustomizer = viewModel::openBannerCustomizer,
-                        onTalkToNoble = { viewModel.openConversationWithNoble(it) }
+                        onTalkToNoble = { viewModel.openConversationWithNoble(it) },
+                        onEstablishClan = viewModel::establishClan,
+                        onGrantFiefToCompanion = viewModel::grantFiefToCompanion,
+                        onExecuteNegotiationDeal = viewModel::executeNegotiationDeal,
+                        onTalkToCompanion = viewModel::openConversationWithCompanion,
+                        onTransferClanTreasury = viewModel::transferClanTreasury,
+                        onManageKingdomTreasury = viewModel::manageKingdomTreasury,
+                        onContributeToFactionTreasury = viewModel::contributeToFactionTreasury,
+                        onSetKingdomTaxRate = viewModel::setKingdomTaxRate,
+                        onAllocateTreasuryStipend = viewModel::allocateTreasuryStipend,
+                        onHireDiplomat = viewModel::hireKingdomDiplomat,
+                        onIssueStrategicOrder = viewModel::issueStrategicOrder
                     )
                 }
             }
@@ -306,6 +374,7 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         battle = battle,
                         lastResult = uiState.lastBattleResult,
                         onJoystickMove = viewModel::updateBattleJoystick,
+                        onAimAngleChange = viewModel::updateBattleAimAngle,
                         onAttack = viewModel::playerBattleAttack,
                         onPowerStrike = viewModel::playerBattlePowerStrike,
                         onSetBlocking = viewModel::setBattleBlocking,
@@ -330,8 +399,7 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                     EncyclopediaScreen(
                         campaign = camp,
                         onBack = viewModel::closeSubScreenToMap,
-                        onLocateOnMap = viewModel::locatePointOnMap,
-                        onTalkToNoble = { viewModel.openConversationWithNoble(it) }
+                        onLocateOnMap = viewModel::locatePointOnMap
                     )
                 }
             }
@@ -341,9 +409,12 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
         if (activeCampaign != null && uiState.screen != AppScreen.BATTLE && uiState.screen != AppScreen.TITLE) {
             val captivity = activeCampaign.pendingCaptivity
             val fiefVote = activeCampaign.pendingFiefDistribution
+            val envoyResponse = activeCampaign.pendingEnvoyResponse
+            val marshalElection = activeCampaign.pendingMarshalElection
             val incomingProposal = activeCampaign.pendingMarriageProposal
             val weddingMessage = activeCampaign.lastWeddingMessage
             val talkNobleId = uiState.activeConversationNobleId
+            val talkCompanionId = uiState.activeConversationCompanionId
 
             when {
                 captivity != null -> {
@@ -351,14 +422,24 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         captivity = captivity,
                         playerGold = activeCampaign.playerGold,
                         onPayBribe = viewModel::payCaptivityBribe,
+                        onAwaitRescue = viewModel::awaitCaptiveRescue,
+                        onAttemptEscape = viewModel::attemptCaptiveEscape,
                         onEndureEscape = viewModel::endureCaptivityEscape
                     )
                 }
-                activeCampaign.pendingRhagaeaLeadershipChoice -> {
-                    RhagaeaSuccessionDialog(
-                        heroName = activeCampaign.hero.name,
-                        onAssumeLeadership = { viewModel.resolveRhagaeaLeadershipChoice(true) },
-                        onLetRhagaeaRetain = { viewModel.resolveRhagaeaLeadershipChoice(false) }
+                envoyResponse != null -> {
+                    EnvoyResponseDialog(
+                        offer = envoyResponse,
+                        playerGold = activeCampaign.playerGold,
+                        onAccept = { viewModel.resolveEnvoyResponse(true) },
+                        onDecline = { viewModel.resolveEnvoyResponse(false) }
+                    )
+                }
+                marshalElection != null -> {
+                    MarshalElectionDialog(
+                        election = marshalElection,
+                        playerInfluence = activeCampaign.clan.influence,
+                        onCastVote = viewModel::castMarshalElectionVote
                     )
                 }
                 weddingMessage != null -> {
@@ -396,7 +477,18 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         onPersuadeDefection = viewModel::persuadeNobleToDefect,
                         onJoinMercenary = viewModel::joinFactionAsMercenary,
                         onSwearVassal = viewModel::swearVassalage,
-                        onAttackParty = viewModel::raidOrAttackParty
+                        onAttackParty = viewModel::raidOrAttackParty,
+                        onProposePeace = viewModel::proposePeaceWithFaction,
+                        onPersuadeSovereign = viewModel::persuadeSovereignPolicy
+                    )
+                }
+                talkCompanionId != null -> {
+                    CompanionConversationDialog(
+                        campaign = activeCampaign,
+                        companionId = talkCompanionId,
+                        activeSettlementId = uiState.activeSettlementId,
+                        onDismiss = viewModel::dismissConversation,
+                        onHireCompanion = viewModel::hireCompanion
                     )
                 }
                 uiState.showBannerCustomizer -> {
@@ -546,7 +638,7 @@ private fun ChurchWeddingDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
                 modifier = Modifier.testTag("church_wedding_ok_button")
             ) {
-                Text("Bless This Union")
+                Text("Celebrate this marriage")
             }
         }
     )

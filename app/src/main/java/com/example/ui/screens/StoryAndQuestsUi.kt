@@ -25,6 +25,8 @@ import com.example.ui.theme.*
 fun StoryAndQuestsDialog(
     campaign: CampaignState,
     onClaimQuest: (String) -> Unit,
+    onSkipTutorial: () -> Unit = {},
+    onEstablishClan: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val currentChapter = BannerlordRpgCatalog.storyChapters.firstOrNull { it.chapter == campaign.story.chapter }
@@ -46,30 +48,68 @@ fun StoryAndQuestsDialog(
         },
         text = {
             LazyColumn(
-                modifier = Modifier.heightIn(max = 420.dp),
+                modifier = Modifier.heightIn(max = 440.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 item {
                     WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
-                        Text(currentChapter.title, style = MaterialTheme.typography.titleMedium, color = PaleGold)
+                        Text(
+                            "Chapter ${campaign.story.chapter} / ${BannerlordRpgCatalog.storyChapters.size}: ${currentChapter.title}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = PaleGold
+                        )
                         Spacer(Modifier.height(4.dp))
                         Text(currentChapter.summary, style = MaterialTheme.typography.bodySmall, color = AgedScroll)
                         Spacer(Modifier.height(6.dp))
                         Text("Objective: ${currentChapter.objectiveHint}", style = MaterialTheme.typography.labelMedium, color = FrostCyan)
                         Spacer(Modifier.height(6.dp))
                         LinearProgressIndicator(
-                            progress = { (campaign.story.cluesGathered / 3f).coerceIn(0f, 1f) },
+                            progress = { (campaign.story.chapter.toFloat() / BannerlordRpgCatalog.storyChapters.size.toFloat()).coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
                             color = BurnishedGold,
                             trackColor = ObsidianNight
                         )
-                        Spacer(Modifier.height(4.dp))
-                        val statusText = if (campaign.story.dragonBannerAssembled) {
-                            "Neretzes' Dragon Banner: ASSEMBLED!"
-                        } else {
-                            "Dragon Banner Fragments: ${campaign.story.cluesGathered} / 3 (Question Town Elders across distinct cultures)"
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Kin: ${campaign.story.brotherName} (Brother) • ${campaign.story.sisterName}: ${if (campaign.story.sisterRescued) "Rescued & Safe" else "Held Hostage by Radagos"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (campaign.story.sisterRescued) ForestEmerald else CrimsonBanner,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (campaign.story.dragonBannerAssembled) {
+                                "Neretzes' Dragon Banner: ASSEMBLED • Conspiracy Halted: ${campaign.story.conspiracyRaidsDefeated}"
+                            } else {
+                                "Dragon Banner Fragments: ${campaign.story.cluesGathered} / 3 (Question Town Elders across distinct cultures)"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ForestEmerald
+                        )
+                        if (!campaign.story.tutorialCompleted) {
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    SoundManager.playUiClick()
+                                    onSkipTutorial()
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("skip_prologue_tutorial_button")
+                            ) {
+                                Text("Skip Prologue Tutorial (+150g)", color = BurnishedGold, style = MaterialTheme.typography.labelSmall)
+                            }
                         }
-                        Text(statusText, style = MaterialTheme.typography.labelSmall, color = ForestEmerald, fontWeight = FontWeight.Bold)
+                        if (!campaign.clan.clanFounded) {
+                            Spacer(Modifier.height(6.dp))
+                            Button(
+                                onClick = {
+                                    SoundManager.playVictoryFanfare()
+                                    onEstablishClan()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
+                                modifier = Modifier.fillMaxWidth().testTag("establish_clan_button")
+                            ) {
+                                Text("Establish Clan Banner (Tier 1)", fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
 

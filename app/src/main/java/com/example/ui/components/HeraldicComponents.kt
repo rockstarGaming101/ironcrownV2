@@ -244,7 +244,7 @@ fun ClanBannerCustomizerDialog(
                             shape = RoundedCornerShape(8.dp),
                             color = if (selected) ObsidianNight else ForgedIron,
                             border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) BurnishedGold else IronBorder),
-                            modifier = Modifier.weight(1f).height(46.dp)
+                            modifier = Modifier.weight(1f).height(48.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 HeraldicBannerIcon(sigil = entry, bannerColorHex = primaryHex, secondaryColorHex = secondaryHex, size = 30.dp)
@@ -259,12 +259,20 @@ fun ClanBannerCustomizerDialog(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(30.dp)
+                                .height(48.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(Color(hex))
-                                .border(if (selected) 2.dp else 1.dp, if (selected) PaleGold else IronBorder, RoundedCornerShape(6.dp))
-                                .clickable { primaryHex = hex }
-                        )
+                                .clickable { primaryHex = hex },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(30.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(hex))
+                                    .border(if (selected) 2.dp else 1.dp, if (selected) PaleGold else IronBorder, RoundedCornerShape(6.dp))
+                            )
+                        }
                     }
                 }
                 Text("Secondary Heraldic Trim", style = MaterialTheme.typography.labelLarge, color = PaleGold)
@@ -274,12 +282,20 @@ fun ClanBannerCustomizerDialog(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(30.dp)
+                                .height(48.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(Color(hex))
-                                .border(if (selected) 2.dp else 1.dp, if (selected) PaleGold else IronBorder, RoundedCornerShape(6.dp))
-                                .clickable { secondaryHex = hex }
-                        )
+                                .clickable { secondaryHex = hex },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(30.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(hex))
+                                    .border(if (selected) 2.dp else 1.dp, if (selected) PaleGold else IronBorder, RoundedCornerShape(6.dp))
+                            )
+                        }
                     }
                 }
             }

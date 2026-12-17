@@ -22,13 +22,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,11 +40,43 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.audio.SoundManager
 import com.example.model.*
+import com.example.ui.render3d.BattleGLSurfaceView
+import com.example.ui.render3d.BattleRenderSnapshot
+import com.example.ui.render3d.WorldMath
 import com.example.ui.theme.*
 import kotlin.math.*
 import kotlin.random.Random
+
+private val BATTLE_ORDER_COLS = listOf(
+    FormationOrder.CHARGE to "Engage",
+    FormationOrder.FOLLOW_ME to "Follow",
+    FormationOrder.HOLD_POSITION to "Hold",
+    FormationOrder.SHIELD_WALL to "Wall",
+    FormationOrder.SKIRMISH to "Skirm",
+    FormationOrder.FLANK_LEFT to "Flk L",
+    FormationOrder.FLANK_RIGHT to "Flk R"
+)
+
+private val BATTLE_FORMATION_COLS = listOf(
+    Triple(FormationSelection.ALL, "All", 0.78f),
+    Triple(FormationSelection.INFANTRY, "Inf", 0.78f),
+    Triple(FormationSelection.ARCHERS, "Bow", 0.86f),
+    Triple(FormationSelection.CAVALRY, "Cav", 0.86f),
+    Triple(FormationSelection.HORSE_ARCHERS, "H.A", 0.86f)
+)
+
+private val BATTLE_PRESET_COLS = listOf(
+    Triple(TacticalPreset.BALANCED, "Line", 0.92f),
+    Triple(TacticalPreset.HORSE_ARCHER_FLANK, "HA Flk", 1.15f),
+    Triple(TacticalPreset.HAMMER_AND_ANVIL, "Hammer", 1.22f),
+    Triple(TacticalPreset.SHIELD_FORTRESS, "Square", 1.15f)
+)
 
 @Composable
 fun BattleScreen(
@@ -61,7 +97,8 @@ fun BattleScreen(
     onToggleSpeed: () -> Unit,
     onToggleOverview: () -> Unit,
     onRetreat: () -> Unit,
-    onDismissResult: () -> Unit
+    onDismissResult: () -> Unit,
+    onAimAngleChange: (Float?) -> Unit = {}
 ) {
     BackHandler {
         if (!battle.isFinished) {
@@ -70,27 +107,72 @@ fun BattleScreen(
         }
     }
 
-    var canvasSize by remember { mutableStateOf(IntSize(1080, 900)) }
-    var userZoom by remember { mutableFloatStateOf(battle.arenaZoom.coerceIn(0.45f, 3.6f)) }
-    var overviewPan by remember { mutableStateOf(Offset.Zero) }
+    var canvasSize by remember { mutableStateOf(IntSize(2400, 1080)) }
+    val userZoom = 1.0f
+    var overviewTarget by remember(battle.battleType, battle.arenaWidth, battle.arenaHeight) {
+        mutableStateOf(Offset(battle.arenaWidth * 0.5f, battle.arenaHeight * 0.5f))
+    }
     val hero = battle.heroUnit
-    val textMeasurer = rememberTextMeasurer()
-    val spriteAtlas = rememberGameSpriteAtlas()
+    var camYawRad by remember(battle.battleType) {
+        val f = hero?.facingAngle ?: if (battle.battleType == BattleType.SIEGE_DEFENSE) PI.toFloat() * 0.5f else -PI.toFloat() * 0.5f
+        mutableFloatStateOf(atan2(-cos(f), -sin(f)))
+    }
 
-    val followHeroCamera = !battle.tacticalOverview &&
-        !battle.isDeploymentPhase &&
-        battle.battleType != BattleType.TOURNAMENT &&
-        hero != null
+    val followHeroCamera = !battle.tacticalOverview && hero != null
+
+    val textMeasurer = rememberTextMeasurer()
+    val damageTextCache = remember { HashMap<String, TextLayoutResult>(32) }
 
     LaunchedEffect(battle.tacticalOverview, battle.isDeploymentPhase) {
         if (followHeroCamera) {
-            overviewPan = Offset.Zero
+            overviewTarget = Offset(battle.arenaWidth * 0.5f, battle.arenaHeight * 0.5f)
         }
     }
+
+    LaunchedEffect(followHeroCamera, camYawRad) {
+        if (followHeroCamera) {
+            onAimAngleChange(atan2(-cos(camYawRad), -sin(camYawRad)))
+        } else {
+            onAimAngleChange(null)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { onAimAngleChange(null) }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var glSurfaceRef by remember { mutableStateOf<BattleGLSurfaceView?>(null) }
+
+    DisposableEffect(lifecycleOwner, glSurfaceRef) {
+        val view = glSurfaceRef
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> view?.onResume()
+                Lifecycle.Event.ON_PAUSE -> view?.onPause()
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val scratchView = remember { FloatArray(16) }
+    val scratchProj = remember { FloatArray(16) }
+    val scratchVp = remember { FloatArray(16) }
+    val scratchInvVp = remember { FloatArray(16) }
+    val scratchCam = remember { FloatArray(3) }
+    val projIn = remember { FloatArray(4) }
+    val projOut = remember { FloatArray(4) }
+    val projScreen = remember { FloatArray(2) }
 
     val latestBattle by rememberUpdatedState(battle)
     val latestFollowHero by rememberUpdatedState(followHeroCamera)
     val latestHero by rememberUpdatedState(hero)
+    val latestOverviewTarget by rememberUpdatedState(overviewTarget)
+    val latestCamYaw by rememberUpdatedState(camYawRad)
     val latestOnTap by rememberUpdatedState(onTapBattlefield)
 
     Box(
@@ -99,17 +181,17 @@ fun BattleScreen(
             .background(ObsidianNight)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Compact Top Status + Pause + Battle Controls Strip
+            // Compact Landscape Top Status + Pause + Battle Controls Strip
             Surface(
-                color = ForgedIron,
+                color = ForgedIron.copy(alpha = 0.88f),
                 border = BorderStroke(1.dp, IronBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     val pCount = battle.playerAliveCount
                     val eCount = battle.enemyAliveCount
@@ -239,27 +321,29 @@ fun BattleScreen(
                                         )
                                     }
                                 }
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = if (battle.tacticalOverview) RoyalBlue else SmokedBronze,
-                                    border = BorderStroke(1.dp, IronBorder),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable {
-                                            SoundManager.playUiClick()
-                                            overviewPan = Offset.Zero
-                                            onToggleOverview()
-                                        }
-                                        .testTag("toggle_overview_button")
-                                ) {
-                                    Text(
-                                        if (battle.tacticalOverview) "Hero" else "Map",
-                                        color = FrostCyan,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
-                                    )
-                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (battle.tacticalOverview) RoyalBlue else SmokedBronze,
+                                border = BorderStroke(1.dp, IronBorder),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        SoundManager.playUiClick()
+                                        overviewTarget = Offset(battle.arenaWidth * 0.5f, battle.arenaHeight * 0.5f)
+                                        onToggleOverview()
+                                    }
+                                    .testTag("toggle_overview_button")
+                            ) {
+                                Text(
+                                    if (battle.tacticalOverview) "Hero" else "Map",
+                                    color = FrostCyan,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+                                )
+                            }
+                            if (!battle.isDeploymentPhase) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
                                     color = SmokedBronze,
@@ -319,26 +403,18 @@ fun BattleScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(SmokedBronze.copy(alpha = 0.96f))
+                        .background(SmokedBronze.copy(alpha = 0.86f))
                         .border(0.5.dp, IronBorder)
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     // Row 1: All 7 Combat & Flank Orders fit cleanly across 7 columns
-                    val orderCols = listOf(
-                        FormationOrder.CHARGE to "Engage",
-                        FormationOrder.FOLLOW_ME to "Follow",
-                        FormationOrder.HOLD_POSITION to "Hold",
-                        FormationOrder.SHIELD_WALL to "Wall",
-                        FormationOrder.SKIRMISH to "Skirm",
-                        FormationOrder.FLANK_LEFT to "Flk L",
-                        FormationOrder.FLANK_RIGHT to "Flk R"
-                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        orderCols.forEach { (ord, shortLabel) ->
+                        BATTLE_ORDER_COLS.forEach { (ord, shortLabel) ->
                             val activeOrder = currentOrderForSelected == ord
                             Surface(
                                 shape = RoundedCornerShape(5.dp),
@@ -355,7 +431,7 @@ fun BattleScreen(
                                     .testTag("order_${ord.name}")
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -378,14 +454,7 @@ fun BattleScreen(
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val formationCols = listOf(
-                            Triple(FormationSelection.ALL, "All", 0.78f),
-                            Triple(FormationSelection.INFANTRY, "Inf", 0.78f),
-                            Triple(FormationSelection.ARCHERS, "Bow", 0.86f),
-                            Triple(FormationSelection.CAVALRY, "Cav", 0.86f),
-                            Triple(FormationSelection.HORSE_ARCHERS, "H.A", 0.86f)
-                        )
-                        formationCols.forEach { (sel, label, wt) ->
+                        BATTLE_FORMATION_COLS.forEach { (sel, label, wt) ->
                             val active = sel == battle.selectedFormation
                             Surface(
                                 shape = RoundedCornerShape(5.dp),
@@ -401,7 +470,7 @@ fun BattleScreen(
                                     .testTag("formation_select_${sel.name}")
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -419,17 +488,11 @@ fun BattleScreen(
                         Box(
                             modifier = Modifier
                                 .width(1.dp)
-                                .height(20.dp)
+                                .height(18.dp)
                                 .background(BurnishedGold.copy(alpha = 0.55f))
                         )
 
-                        val presetCols = listOf(
-                            Triple(TacticalPreset.BALANCED, "Line", 0.92f),
-                            Triple(TacticalPreset.HORSE_ARCHER_FLANK, "HA Flk", 1.15f),
-                            Triple(TacticalPreset.HAMMER_AND_ANVIL, "Hammer", 1.22f),
-                            Triple(TacticalPreset.SHIELD_FORTRESS, "Square", 1.15f)
-                        )
-                        presetCols.forEach { (preset, label, wt) ->
+                        BATTLE_PRESET_COLS.forEach { (preset, label, wt) ->
                             val isSelected = activePreset == preset
                             Surface(
                                 shape = RoundedCornerShape(5.dp),
@@ -446,7 +509,7 @@ fun BattleScreen(
                                     .testTag("tactic_preset_${preset.name}")
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -464,13 +527,31 @@ fun BattleScreen(
                 }
             }
 
-            // Main 2D Tactical Arena Canvas with Pinch-to-Zoom + Overview Pan + Hero Camera
+            // Main Realistic 3D Tactical & Arena Battlefield with 3D Orbit + Raycast Orders
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .background(Color(0xFF2B3A24))
+                    .background(Color(0xFF1D2832))
             ) {
+                AndroidView(
+                    factory = { ctx ->
+                        BattleGLSurfaceView(ctx).also { glSurfaceRef = it }
+                    },
+                    update = { glView ->
+                        glView.renderer.snapshot = BattleRenderSnapshot(
+                            battle = battle,
+                            followHero = followHeroCamera,
+                            userZoom = userZoom,
+                            overviewTargetX = overviewTarget.x,
+                            overviewTargetZ = overviewTarget.y,
+                            camYawRad = camYawRad
+                        )
+                    },
+                    onRelease = { glView -> glView.onPause() },
+                    modifier = Modifier.fillMaxSize()
+                )
+
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
@@ -490,16 +571,18 @@ fun BattleScreen(
                                     if (pressedCount == 0) break
                                     if (pressedCount > 1) {
                                         wasMultiTouch = true
-                                        val gestureZoom = event.calculateZoom()
-                                        val pan = event.calculatePan()
-                                        val centroid = event.calculateCentroid(useCurrent = true)
-                                        val oldZ = userZoom
-                                        val newZ = (oldZ * gestureZoom).coerceIn(0.45f, 3.6f)
-                                        userZoom = newZ
                                         if (!latestFollowHero) {
-                                            val factor = newZ / oldZ
-                                            val viewCenter = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
-                                            overviewPan = (overviewPan * factor) + pan + (centroid - viewCenter) * (1f - factor)
+                                            val pan = event.calculatePan()
+                                            val sx = -pan.x * 1.15f
+                                            val sz = -pan.y * 1.15f
+                                            val yaw = latestCamYaw
+                                            val rx = sx * cos(yaw) + sz * sin(yaw)
+                                            val rz = -sx * sin(yaw) + sz * cos(yaw)
+                                            val curB = latestBattle
+                                            overviewTarget = Offset(
+                                                (overviewTarget.x + rx).coerceIn(0f, curB.arenaWidth),
+                                                (overviewTarget.y + rz).coerceIn(0f, curB.arenaHeight)
+                                            )
                                         }
                                         event.changes.forEach { it.consume() }
                                     } else {
@@ -509,90 +592,211 @@ fun BattleScreen(
                                         if (totalPan.getDistance() > touchSlop) {
                                             movedPastSlop = true
                                         }
-                                        if (movedPastSlop && !wasMultiTouch && !latestFollowHero) {
-                                            overviewPan += delta
+                                        if (movedPastSlop && !wasMultiTouch) {
+                                            if (latestFollowHero) {
+                                                camYawRad -= delta.x * 0.0055f
+                                            } else {
+                                                val sx = -delta.x * 1.15f
+                                                val sz = -delta.y * 1.15f
+                                                val yaw = latestCamYaw
+                                                val rx = sx * cos(yaw) + sz * sin(yaw)
+                                                val rz = -sx * sin(yaw) + sz * cos(yaw)
+                                                val curB = latestBattle
+                                                overviewTarget = Offset(
+                                                    (overviewTarget.x + rx).coerceIn(0f, curB.arenaWidth),
+                                                    (overviewTarget.y + rz).coerceIn(0f, curB.arenaHeight)
+                                                )
+                                            }
                                             change.consume()
                                         }
                                     }
                                 }
 
                                 if (!wasMultiTouch && !movedPastSlop) {
+                                    val curB = latestBattle
                                     val w = canvasSize.width.toFloat().coerceAtLeast(1f)
                                     val h = canvasSize.height.toFloat().coerceAtLeast(1f)
-                                    val (scale, ox, oy) = computeBattleViewport(
-                                        latestBattle, w, h, latestFollowHero, latestHero, userZoom, overviewPan
+                                    WorldMath.buildBattleCameraMatrices(
+                                        battleType = curB.battleType,
+                                        arenaW = curB.arenaWidth,
+                                        arenaH = curB.arenaHeight,
+                                        followHero = latestFollowHero,
+                                        heroX = latestHero?.x ?: (curB.arenaWidth * 0.5f),
+                                        heroZ = latestHero?.y ?: (curB.arenaHeight * 0.5f),
+                                        userZoom = userZoom,
+                                        overviewTargetX = latestOverviewTarget.x,
+                                        overviewTargetZ = latestOverviewTarget.y,
+                                        camYawRad = latestCamYaw,
+                                        shakeOffsetX = 0f,
+                                        shakeOffsetY = 0f,
+                                        viewW = w,
+                                        viewH = h,
+                                        outView = scratchView,
+                                        outProj = scratchProj,
+                                        outViewProj = scratchVp,
+                                        outCamPos = scratchCam,
+                                        heroMounted = latestHero?.isMounted ?: true,
+                                        heroFacingRad = latestHero?.facingAngle ?: -PI.toFloat() * 0.5f
                                     )
-                                    val ax = (downPos.x - ox) / scale
-                                    val ay = (downPos.y - oy) / scale
-                                    SoundManager.playUiClick()
-                                    latestOnTap(ax, ay)
+                                    WorldMath.raycastScreenToGround(
+                                        sx = downPos.x,
+                                        sy = downPos.y,
+                                        viewW = w,
+                                        viewH = h,
+                                        viewProj = scratchVp,
+                                        planeY = 4f,
+                                        scratchInvVp = scratchInvVp
+                                    )?.let { (ax, az) ->
+                                        SoundManager.playUiClick()
+                                        latestOnTap(
+                                            ax.coerceIn(20f, curB.arenaWidth - 20f),
+                                            az.coerceIn(20f, curB.arenaHeight - 20f)
+                                        )
+                                    }
                                 }
                             }
                         }
                 ) {
-                    val (scale, offsetX, offsetY) = computeBattleViewport(
-                        battle, size.width, size.height, followHeroCamera, hero, userZoom, overviewPan
-                    )
-                    val shakeAmp = if (battle.screenShakeTimer > 0f) (battle.screenShakeTimer * 28f).coerceAtMost(9f) else 0f
+                    val shakeAmp = if (battle.screenShakeTimer > 0f) (battle.screenShakeTimer * 18f).coerceAtMost(7f) else 0f
                     val shakeX = if (shakeAmp > 0f) (Random.nextFloat() * 2f - 1f) * shakeAmp else 0f
                     val shakeY = if (shakeAmp > 0f) (Random.nextFloat() * 2f - 1f) * shakeAmp else 0f
 
-                    withTransform({
-                        translate(left = offsetX + shakeX, top = offsetY + shakeY)
-                        scale(scaleX = scale, scaleY = scale, pivot = Offset.Zero)
-                    }) {
-                        drawBattleGroundDetailed(battle)
-                        drawHoldFlagsDetailed(battle)
-                        drawObstaclesAndSiegeDetailed(battle, spriteAtlas)
-                        drawBattleUnitsDetailed(battle, spriteAtlas)
-                        drawBattleProjectilesDetailed(battle.projectiles)
-                        drawBattleParticlesAndPops(battle.particles, battle.damagePops, textMeasurer)
+                    WorldMath.buildBattleCameraMatrices(
+                        battleType = battle.battleType,
+                        arenaW = battle.arenaWidth,
+                        arenaH = battle.arenaHeight,
+                        followHero = followHeroCamera,
+                        heroX = hero?.x ?: (battle.arenaWidth * 0.5f),
+                        heroZ = hero?.y ?: (battle.arenaHeight * 0.5f),
+                        userZoom = userZoom,
+                        overviewTargetX = overviewTarget.x,
+                        overviewTargetZ = overviewTarget.y,
+                        camYawRad = camYawRad,
+                        shakeOffsetX = shakeX,
+                        shakeOffsetY = shakeY,
+                        viewW = size.width,
+                        viewH = size.height,
+                        outView = scratchView,
+                        outProj = scratchProj,
+                        outViewProj = scratchVp,
+                        outCamPos = scratchCam,
+                        heroMounted = hero?.isMounted ?: true,
+                        heroFacingRad = hero?.facingAngle ?: -PI.toFloat() * 0.5f
+                    )
+
+                    // Projected Siege Gate HP bar
+                    battle.siegeGate?.let { gate ->
+                        if (!gate.isBreached) {
+                            val gy = WorldMath.battleTerrainHeight(battle.battleType, gate.x, gate.y, battle.arenaWidth, battle.arenaHeight) + 52f
+                            if (WorldMath.projectWorldToScreenOut(gate.x, gy, gate.y, scratchVp, size.width, size.height, projIn, projOut, projScreen)) {
+                                val sx = projScreen[0]
+                                val sy = projScreen[1]
+                                val barW = 92f
+                                val ratio = (gate.hp / gate.maxHp).coerceIn(0f, 1f)
+                                drawRoundRect(
+                                    color = ObsidianNight.copy(alpha = 0.82f),
+                                    topLeft = Offset(sx - barW / 2f - 2f, sy - 2f),
+                                    size = Size(barW + 4f, 10f),
+                                    cornerRadius = CornerRadius(4f, 4f)
+                                )
+                                drawRect(
+                                    color = Color(0xFFD4A246),
+                                    topLeft = Offset(sx - barW / 2f, sy),
+                                    size = Size(barW * ratio, 6f)
+                                )
+                            }
+                        }
+                    }
+
+                    // Projected injured unit HP bars (only in Tactical Overview so 3rd-person Combat View stays immersive)
+                    if (!followHeroCamera && userZoom >= 0.65f) {
+                        for (u in battle.units) {
+                            if (!u.alive || u.hp >= u.maxHp - 0.5f) continue
+                            val headY = WorldMath.battleTerrainHeight(battle.battleType, u.x, u.y, battle.arenaWidth, battle.arenaHeight) +
+                                (if (u.isMounted) 28f else 20f)
+                            if (WorldMath.projectWorldToScreenOut(u.x, headY, u.y, scratchVp, size.width, size.height, projIn, projOut, projScreen)) {
+                                val sx = projScreen[0]
+                                val sy = projScreen[1]
+                                val bw = if (u.isHero || u.isCommanderLord) 36f else 24f
+                                val ratio = (u.hp / u.maxHp).coerceIn(0f, 1f)
+                                drawRect(
+                                    color = ObsidianNight.copy(alpha = 0.75f),
+                                    topLeft = Offset(sx - bw / 2f - 1f, sy - 1f),
+                                    size = Size(bw + 2f, 5f)
+                                )
+                                drawRect(
+                                    color = if (u.teamId == 0) Color(0xFF47C875) else Color(0xFFE04C4C),
+                                    topLeft = Offset(sx - bw / 2f, sy),
+                                    size = Size(bw * ratio, 3f)
+                                )
+                            }
+                        }
+                    }
+
+                    // Projected floating Damage & Status Pops
+                    if (damageTextCache.size > 64) damageTextCache.clear()
+                    for (dp in battle.damagePops) {
+                        val alpha = (dp.life / 0.85f).coerceIn(0f, 1f)
+                        val rise = (0.85f - dp.life).coerceIn(0f, 0.85f) * 26f
+                        val py = WorldMath.battleTerrainHeight(battle.battleType, dp.x, dp.y, battle.arenaWidth, battle.arenaHeight) + 26f + rise
+                        if (WorldMath.projectWorldToScreenOut(dp.x, py, dp.y, scratchVp, size.width, size.height, projIn, projOut, projScreen)) {
+                            val sx = projScreen[0]
+                            val sy = projScreen[1]
+                            val measured = damageTextCache.getOrPut(dp.text) {
+                                textMeasurer.measure(
+                                    text = dp.text,
+                                    style = TextStyle(
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                )
+                            }
+                            drawText(
+                                textLayoutResult = measured,
+                                color = Color(dp.colorHex).copy(alpha = alpha),
+                                topLeft = Offset(sx - measured.size.width / 2f, sy)
+                            )
+                        }
                     }
                 }
 
-                // Battle Zoom Controls Pill (Top-Left of Arena)
+                // Fixed Battle Camera Mode & 3D Orbit Pill (Top-Left of Arena)
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = ObsidianNight.copy(alpha = 0.78f),
                     border = BorderStroke(1.dp, IronBorder),
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(8.dp)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        IconButton(
-                            onClick = {
-                                SoundManager.playUiClick()
-                                userZoom = (userZoom / 1.22f).coerceIn(0.45f, 3.6f)
-                            },
-                            modifier = Modifier.size(44.dp).testTag("battle_zoom_out_button")
-                        ) {
-                            Icon(Icons.Default.Remove, contentDescription = "Zoom Out Battlefield", tint = PaleGold)
-                        }
                         Text(
-                            text = "${"%.1f".format(userZoom)}x",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = WarmParchment,
+                            text = if (battle.tacticalOverview) "TACTICS VIEW" else "COMBAT VIEW",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (battle.tacticalOverview) FrostCyan else PaleGold,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clickable {
                                     SoundManager.playUiClick()
-                                    userZoom = 1.0f
-                                    overviewPan = Offset.Zero
+                                    val f = hero?.facingAngle ?: if (battle.battleType == BattleType.SIEGE_DEFENSE) PI.toFloat() * 0.5f else -PI.toFloat() * 0.5f
+                                    camYawRad = atan2(-cos(f), -sin(f))
+                                    overviewTarget = Offset(battle.arenaWidth * 0.5f, battle.arenaHeight * 0.5f)
                                 }
-                                .padding(horizontal = 4.dp)
+                                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
                         )
                         IconButton(
                             onClick = {
                                 SoundManager.playUiClick()
-                                userZoom = (userZoom * 1.22f).coerceIn(0.45f, 3.6f)
+                                camYawRad = (camYawRad + 0.55f) % (2f * PI.toFloat())
                             },
-                            modifier = Modifier.size(44.dp).testTag("battle_zoom_in_button")
+                            modifier = Modifier.testTag("battle_rotate_3d_button")
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = "Zoom In Battlefield", tint = PaleGold)
+                            Icon(Icons.Default.Refresh, contentDescription = "Orbit 3D Camera", tint = BurnishedGold, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -661,7 +865,8 @@ fun BattleScreen(
                     Column(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(8.dp)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
                             .background(ObsidianNight.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         horizontalAlignment = Alignment.End
@@ -673,7 +878,7 @@ fun BattleScreen(
                 }
 
                 if (battle.isDeploymentPhase) {
-                    // Slim Pre-Battle Tactical Deployment Bar (doesn't cover the battlefield!)
+                    // Slim Landscape Pre-Battle Tactical Deployment Bar
                     Surface(
                         color = ForgedIron.copy(alpha = 0.94f),
                         border = BorderStroke(1.5.dp, BurnishedGold),
@@ -681,48 +886,51 @@ fun BattleScreen(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                             .testTag("deployment_panel")
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Tap the battlefield to place the selected formation, or choose Orders/Tactics above.",
+                                "Tap battlefield to place selected formation, or set Orders & Tactics above.",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = PaleGold
+                                color = PaleGold,
+                                modifier = Modifier.weight(1.4f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            OutlinedButton(
+                                onClick = {
+                                    SoundManager.playUiClick()
+                                    onSkipDeployment()
+                                },
+                                modifier = Modifier.testTag("skip_deployment_button"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                border = BorderStroke(1.dp, AgedScroll)
                             ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        SoundManager.playUiClick()
-                                        onSkipDeployment()
-                                    },
-                                    modifier = Modifier.weight(0.9f).height(44.dp).testTag("skip_deployment_button"),
-                                    border = BorderStroke(1.dp, AgedScroll)
-                                ) {
-                                    Text("Skip Setup", color = AgedScroll, fontWeight = FontWeight.SemiBold)
-                                }
-                                Button(
-                                    onClick = {
-                                        SoundManager.playWarHorn()
-                                        onBeginBattle()
-                                    },
-                                    modifier = Modifier.weight(1.3f).height(44.dp).testTag("begin_battle_button"),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = CrimsonBanner,
-                                        contentColor = PaleGold
-                                    )
-                                ) {
-                                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Begin Battle!", fontWeight = FontWeight.Bold)
-                                }
+                                Text("Skip Setup", color = AgedScroll, fontWeight = FontWeight.SemiBold)
+                            }
+                            Button(
+                                onClick = {
+                                    SoundManager.playWarHorn()
+                                    onBeginBattle()
+                                },
+                                modifier = Modifier.testTag("begin_battle_button"),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = CrimsonBanner,
+                                    contentColor = PaleGold
+                                )
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Begin Battle!", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -732,13 +940,18 @@ fun BattleScreen(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Bottom
                     ) {
                         VirtualJoystick(
-                            onMove = onJoystickMove,
+                            onMove = { jx, jy ->
+                                val yaw = latestCamYaw
+                                val wx = jx * cos(yaw) + jy * sin(yaw)
+                                val wy = -jx * sin(yaw) + jy * cos(yaw)
+                                onJoystickMove(wx, wy)
+                            },
                             modifier = Modifier.testTag("battle_joystick")
                         )
 
@@ -842,33 +1055,6 @@ fun BattleScreen(
     }
 }
 
-private fun computeBattleViewport(
-    battle: BattleState,
-    viewW: Float,
-    viewH: Float,
-    followHero: Boolean,
-    hero: BattleUnit?,
-    userZoom: Float,
-    overviewPan: Offset
-): Triple<Float, Float, Float> {
-    val fitScale = min(viewW / battle.arenaWidth, viewH / battle.arenaHeight).coerceAtLeast(0.1f)
-    if (!followHero || hero == null) {
-        val scale = (fitScale * userZoom.coerceIn(0.45f, 3.6f)).coerceAtLeast(0.15f)
-        val ox = (viewW - battle.arenaWidth * scale) / 2f + overviewPan.x
-        val oy = (viewH - battle.arenaHeight * scale) / 2f + overviewPan.y
-        return Triple(scale, ox, oy)
-    }
-    // Wide tactical follow-hero framing: shows ~1350 world units across at 1.0x zoom instead of hyper-cropping
-    val baseFollowScale = max(fitScale * 1.72f, min(viewW / 1420f, viewH / 980f))
-    val zoomScale = (baseFollowScale * userZoom.coerceIn(0.45f, 3.6f)).coerceAtLeast(fitScale * 0.72f)
-    val worldSpanW = viewW / zoomScale
-    val worldSpanH = viewH / zoomScale
-    val camLeft = (hero.x - worldSpanW / 2f).coerceIn(0f, (battle.arenaWidth - worldSpanW).coerceAtLeast(0f))
-    val camTop = (hero.y - worldSpanH / 2f).coerceIn(0f, (battle.arenaHeight - worldSpanH).coerceAtLeast(0f))
-    val ox = if (worldSpanW > battle.arenaWidth) (viewW - battle.arenaWidth * zoomScale) / 2f else -camLeft * zoomScale
-    val oy = if (worldSpanH > battle.arenaHeight) (viewH - battle.arenaHeight * zoomScale) / 2f else -camTop * zoomScale
-    return Triple(zoomScale, ox, oy)
-}
 
 @Composable
 private fun VirtualJoystick(
@@ -880,7 +1066,7 @@ private fun VirtualJoystick(
 
     Box(
         modifier = modifier
-            .size(112.dp)
+            .size(96.dp)
             .clip(CircleShape)
             .background(ObsidianNight.copy(alpha = 0.45f))
             .border(2.dp, BurnishedGold.copy(alpha = 0.65f), CircleShape)

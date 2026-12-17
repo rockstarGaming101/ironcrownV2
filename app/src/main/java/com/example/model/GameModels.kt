@@ -8,7 +8,7 @@ enum class CultureId(
     val colorHex: Long,
     val sigil: BannerSigil
 ) {
-    EMPIRE("Southern Empire", "+15% Infantry Armor & +10% Siege Speed", 0xFF7B4E93, BannerSigil.CROWN),
+    EMPIRE("Calradian Empire", "+15% Infantry Armor & +10% Siege Speed", 0xFF7B4E93, BannerSigil.CROWN),
     VLANDIR("Kingdom of Vlandia", "+20% Heavy Cavalry Charge & +10% Battle XP", 0xFFB23A36, BannerSigil.LION),
     STYRGJA("Principality of Sturgia", "+15% Infantry Melee & +20% Snow Speed", 0xFF538E9B, BannerSigil.AXE),
     KHUZAAR("Khuzait Khanate", "+18% Map Speed & +15% Mounted Archery", 0xFF2B8C82, BannerSigil.DRAGON),
@@ -99,8 +99,83 @@ enum class DiplomaticStance(val label: String) {
     NON_AGGRESSION("Non-Aggression Pact"),
     TRADE_PACT("Trade Agreement"),
     ALLIANCE("Military Alliance"),
+    COALITION("Grand Coalition"),
+    VASSAL("Vassal Realm"),
     WAR("At War")
 }
+
+enum class StrategicOrderType(val label: String, val summary: String) {
+    NONE("Autonomous Patrol", "Lords patrol borders and pursue targets of opportunity."),
+    ATTACK_SETTLEMENT("Attack Objective", "Allied lords muster and march to besiege the designated stronghold."),
+    DEFEND_SETTLEMENT("Defend Stronghold", "Allied lords converge to guard and relieve the designated fief."),
+    RALLY_POINT("Muster at Rally Point", "Allied banners gather at the designated field position."),
+    FOLLOW_MARSHAL("Follow Marshal in Battle", "Allied warbands ride closely with the Marshal/Sovereign and reinforce battles.")
+}
+
+enum class EnvoyPurpose(val label: String) {
+    DECLARE_WAR("War Declaration"),
+    PROPOSE_PEACE("Peace Offer"),
+    TREATY_DEAL("Diplomatic Accord")
+}
+
+enum class EnvoyOutcomeStatus(val label: String) {
+    ACCEPTED("Accepted"),
+    REJECTED("Rejected"),
+    COUNTER_OFFER("Counter-Terms Proposed")
+}
+
+@JsonClass(generateAdapter = true)
+data class DiplomaticDealTerms(
+    val pactRequestName: String? = null,
+    val thirdPartyFactionId: String? = null,
+    val offeredGold: Int = 0,
+    val demandedGold: Int = 0,
+    val offeredGoldPerDay: Int = 0,
+    val demandedGoldPerDay: Int = 0,
+    val offeredFoodPerDay: Int = 0,
+    val demandedFoodPerDay: Int = 0,
+    val offeredSettlementIds: List<String> = emptyList(),
+    val demandedSettlementIds: List<String> = emptyList(),
+    val influenceToSpend: Int = 0,
+    val offeredHostages: Int = 0,
+    val demandedHostages: Int = 0,
+    val includeMarriagePact: Boolean = false,
+    val offeredPrisonerCount: Int = 0
+)
+
+@JsonClass(generateAdapter = true)
+data class DiplomaticEnvoy(
+    val id: String,
+    val sourceFactionId: String,
+    val targetFactionId: String,
+    val targetRulerName: String,
+    val purpose: EnvoyPurpose,
+    val terms: DiplomaticDealTerms,
+    val x: Float,
+    val y: Float,
+    val targetX: Float,
+    val targetY: Float,
+    val speed: Float = 85f,
+    val routeWaypoints: List<MapWaypoint> = emptyList(),
+    val dispatchedDay: Int = 1,
+    val envoyName: String = "Royal Herald"
+)
+
+@JsonClass(generateAdapter = true)
+data class EnvoyResponseOffer(
+    val envoyId: String,
+    val targetFactionId: String,
+    val targetFactionName: String,
+    val targetRulerName: String,
+    val purpose: EnvoyPurpose,
+    val status: EnvoyOutcomeStatus,
+    val originalTerms: DiplomaticDealTerms,
+    val counterTerms: DiplomaticDealTerms? = null,
+    val netScore: Int = 0,
+    val acceptanceChancePct: Int = 50,
+    val summary: String,
+    val reasons: List<String> = emptyList()
+)
 
 enum class KingdomPolicy(
     val title: String,
@@ -161,7 +236,11 @@ data class TroopType(
     val upgradeOptions: List<String>,
     val hasShield: Boolean,
     val isMounted: Boolean,
-    val isRanged: Boolean
+    val isRanged: Boolean,
+    val weaponKind: WeaponKind = WeaponKind.ONE_HANDED,
+    val isAntiCavalry: Boolean = false,
+    val hasThrowing: Boolean = false,
+    val isCrossbow: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
@@ -199,7 +278,10 @@ data class CompanionHero(
     val dailyWage: Int,
     val homeTownId: String,
     val specialty: TroopFormation = TroopFormation.INFANTRY,
-    val isFormerLord: Boolean = false
+    val isFormerLord: Boolean = false,
+    val personalStory: String = "",
+    val opinionLine: String = "",
+    val personalityTag: String = "Seasoned"
 )
 
 @JsonClass(generateAdapter = true)
@@ -285,7 +367,8 @@ data class Settlement(
     val siegeProgress: Float = 0f,
     val raidedUntilDay: Int = 0,
     val workshops: List<Workshop> = emptyList(),
-    val lastSupplyNote: String = ""
+    val lastSupplyNote: String = "",
+    val security: Int = 70
 )
 
 @JsonClass(generateAdapter = true)
@@ -300,7 +383,25 @@ data class Faction(
     val warsWith: List<String> = emptyList(),
     val activePolicies: List<KingdomPolicy> = emptyList(),
     val warExhaustion: Int = 0,
-    val nobleClansCount: Int = 3
+    val nobleClansCount: Int = 3,
+    val vassalOfFactionId: String? = null,
+    val trustWithPlayer: Int = 50,
+    val taxRatePct: Int = 15,
+    val patronContributions: Map<String, Int> = emptyMap(),
+    val lastTreasuryNote: String = "",
+    val diplomatId: String? = null,
+    val diplomatName: String? = null,
+    val diplomatTitle: String? = null,
+    val diplomatSkill: Int = 0,
+    val diplomatSpecialty: String = "",
+    val chiefOfWarId: String? = null,
+    val chiefOfWarName: String? = null,
+    val lastMarshalElectionDay: Int = 1,
+    val strategicOrder: StrategicOrderType = StrategicOrderType.NONE,
+    val strategicTargetSettlementId: String? = null,
+    val strategicTargetX: Float? = null,
+    val strategicTargetY: Float? = null,
+    val strategicTargetLabel: String = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -310,8 +411,13 @@ data class DiplomaticTreaty(
     val stance: DiplomaticStance,
     val warScoreAtoB: Int = 0,
     val tributePerDay: Int = 0,
+    val foodPerDay: Int = 0,
     val signedDay: Int = 1,
-    val truceUntilDay: Int = 0
+    val truceUntilDay: Int = 0,
+    val hostageCountA: Int = 0,
+    val hostageCountB: Int = 0,
+    val marriagePact: Boolean = false,
+    val scutageRate: Int = 0
 ) {
     fun involves(f1: String, f2: String): Boolean =
         (factionA == f1 && factionB == f2) || (factionA == f2 && factionB == f1)
@@ -345,7 +451,10 @@ data class WorldParty(
     val caravanId: String? = null,
     val cargo: Map<String, Int> = emptyMap(),
     val cargoCostBasis: Int = 0,
-    val originSettlementName: String? = null
+    val originSettlementName: String? = null,
+    val restingSettlementId: String? = null,
+    val restingUntilDay: Int = 0,
+    val lastArmyExpansionDay: Int = 0
 ) {
     val totalHealthy: Int get() = troops.sumOf { it.healthyCount }
     val totalCount: Int get() = troops.sumOf { it.totalCount }
@@ -383,6 +492,7 @@ data class ActiveQuest(
     val rewardRenown: Int,
     val expiresDay: Int,
     val giverNobleId: String? = null,
+    val giverNotableName: String? = null,
     val destinationSettlementId: String? = null,
     val targetPartyId: String? = null
 )
@@ -454,11 +564,18 @@ data class ClanState(
     val clanRoles: Map<String, String> = emptyMap(), // ClanRole.name -> "HERO" / "SPOUSE" / companionId
     val spousePregnant: Boolean = false,
     val pregnancyDueDay: Int = 0,
-    val lastIntimateDay: Int = -30,
+    val marriageDay: Int = 0,
+    val lastPregnancyRollDay: Int = 0,
+    val diplomaticCredibility: Int = 75,
     val caravans: List<PlayerCaravan> = emptyList(),
     val bannerSecondaryColorHex: Long = 0xFFD7AF5AL,
     val bannerSigil: BannerSigil? = null,
-    val vassalMerit: Int = 0
+    val vassalMerit: Int = 0,
+    val clanFounded: Boolean = false,
+    val siblings: List<HeirMember> = emptyList(),
+    val vassalClansCreated: Int = 0,
+    val clanTreasury: Int = 0,
+    val factionContributions: Map<String, Int> = emptyMap()
 )
 
 @JsonClass(generateAdapter = true)
@@ -496,6 +613,7 @@ data class CampaignState(
     val commanderRoles: Map<String, TroopFormation> = emptyMap(),
     val dispatchedCommanders: Map<String, String> = emptyMap(),
     val customRecruitedCommanders: List<CompanionHero> = emptyList(),
+    val dynamicCompanions: List<CompanionHero> = emptyList(),
     val executedLords: List<String> = emptyList(),
     val dread: Int = 0,
     val nobles: List<NoblePerson> = emptyList(),
@@ -515,7 +633,11 @@ data class CampaignState(
     val lastWeddingMessage: String? = null,
     val pendingFiefDistribution: FiefDistributionVote? = null,
     val pendingCaptivity: PlayerCaptivityState? = null,
-    val pendingRhagaeaLeadershipChoice: Boolean = false
+    val pendingRhagaeaLeadershipChoice: Boolean = false,
+    val aiHeldPrisoners: List<AiHeldPrisoner> = emptyList(),
+    val activeEnvoys: List<DiplomaticEnvoy> = emptyList(),
+    val pendingEnvoyResponse: EnvoyResponseOffer? = null,
+    val pendingMarshalElection: MarshalElectionState? = null
 ) {
     val currentYear: Int get() = 1084 + (day - 1) / 84
 }

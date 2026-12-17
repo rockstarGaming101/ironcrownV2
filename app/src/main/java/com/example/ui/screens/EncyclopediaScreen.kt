@@ -54,8 +54,7 @@ private enum class NobleFilterStatus(val label: String) {
 fun EncyclopediaScreen(
     campaign: CampaignState,
     onBack: () -> Unit,
-    onLocateOnMap: (Float, Float) -> Unit,
-    onTalkToNoble: (String) -> Unit = {}
+    onLocateOnMap: (Float, Float) -> Unit
 ) {
     BackHandler(onBack = onBack)
 
@@ -83,7 +82,7 @@ fun EncyclopediaScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             ) {
                 TopAppBar(
                     title = {
@@ -134,7 +133,7 @@ fun EncyclopediaScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .windowInsetsPadding(WindowInsets.navigationBars)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
         ) {
             OutlinedTextField(
                 value = searchQuery,
@@ -176,7 +175,7 @@ fun EncyclopediaScreen(
                             val matchesStatus = when (nobleStatusFilter) {
                                 NobleFilterStatus.ALL -> true
                                 NobleFilterStatus.ALIVE -> n.alive
-                                NobleFilterStatus.UNWED -> n.alive && (n.isEligibleForMarriage || n.isWidowed || n.id == "nob_fac_empire_ruler") && n.spouseNobleId == null
+                                NobleFilterStatus.UNWED -> n.alive && n.age >= 18 && n.spouseNobleId == null
                                 NobleFilterStatus.WIDOWED -> n.alive && n.isWidowed && n.spouseNobleId == null
                                 NobleFilterStatus.DECEASED -> !n.alive
                             }
@@ -222,24 +221,30 @@ fun EncyclopediaScreen(
                         items(filteredNobles, key = { it.id }) { noble ->
                             val fac = factionById[noble.factionId]
                             val parent = noble.parentNobleId?.let { nobleById[it] }
-                            val spouseLabel = when (noble.spouseNobleId) {
-                                "PLAYER_HERO" -> campaign.hero.name
-                                null -> null
-                                else -> nobleById[noble.spouseNobleId]?.name
+                            val spouseLabel = when {
+                                noble.spouseNobleId == "PLAYER_HERO" -> "${campaign.hero.name} (Your Spouse)"
+                                noble.spouseNobleId != null -> nobleById[noble.spouseNobleId]?.name ?: noble.spouseDisplayName
+                                else -> noble.spouseDisplayName
                             }
+                            val capturedBy = campaign.aiHeldPrisoners.firstOrNull { it.prisonerNobleId == noble.id }
                             val party = noble.partyId?.let { partyById[it] }
                             val liveSettlement = noble.currentLocationId?.let { settlementById[it] }
+                            val lastSeenSettlement = noble.lastSeenSettlementId?.let { settlementById[it] }
                             val home = settlementById[noble.homeSettlementId]
 
                             val (whereaboutsText, coords) = when {
-                                !noble.alive -> "Laid to rest in ${home?.name ?: "Calradia"}" to (home?.let { it.x to it.y })
-                                party != null && party.defeatedUntilDay <= campaign.day ->
-                                    "Commanding field party (${party.totalHealthy} men) across Calradia" to (party.x to party.y)
+                                !noble.alive -> (noble.deathReason ?: "Laid to rest in ${home?.name ?: "Calradia"}") to (home?.let { it.x to it.y })
+                                capturedBy != null -> "Held captive by ${capturedBy.captorName} (since Day ${capturedBy.capturedDay})" to (home?.let { it.x to it.y })
+                                noble.spouseNobleId == "PLAYER_HERO" -> "In Your Household (travels beside your banner)" to (campaign.playerX to campaign.playerY)
                                 liveSettlement != null ->
-                                    "Last seen at ${liveSettlement.name}" to (liveSettlement.x to liveSettlement.y)
+                                    "Resting in Great Hall of ${liveSettlement.name} (Day ${noble.lastSeenDay})" to (liveSettlement.x to liveSettlement.y)
+                                party != null && party.defeatedUntilDay <= campaign.day ->
+                                    "On campaign (${party.totalHealthy} men) — Last seen near ${lastSeenSettlement?.name ?: home?.name ?: "Calradia"} (Day ${noble.lastSeenDay})" to (party.x to party.y)
+                                lastSeenSettlement != null ->
+                                    "Last seen near ${lastSeenSettlement.name} (Day ${noble.lastSeenDay})" to (lastSeenSettlement.x to lastSeenSettlement.y)
                                 home != null ->
-                                    "Holding court at ${home.name}" to (home.x to home.y)
-                                else -> "Wandering Calradia" to null
+                                    "Last seen near ${home.name} (Day ${noble.lastSeenDay})" to (home.x to home.y)
+                                else -> "Rumored across Calradia" to null
                             }
 
                             WarPanelCard(
@@ -267,7 +272,7 @@ fun EncyclopediaScreen(
                                                 color = if (noble.alive) PaleGold else AshGrey
                                             )
                                             Text(
-                                                "${noble.clanName} • ${fac?.name ?: "Independent"} • Age ${noble.age}",
+                                                "${noble.clanName} • ${fac?.name ?: "Independent"} • Age ${noble.age} • ${noble.personality.label}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = AgedScroll
                                             )
@@ -276,28 +281,28 @@ fun EncyclopediaScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 if (fac != null) {
-                                                    Image(
-                                                        painter = painterResource(id = factionCrestRes(fac)),
-                                                        contentDescription = fac.name,
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = Modifier
-                                                            .size(18.dp)
-                                                            .clip(CircleShape)
+                                                    HeraldicBannerIcon(
+                                                        sigil = fac.sigil,
+                                                        bannerColorHex = fac.colorHex,
+                                                        size = 18.dp
                                                     )
                                                 }
                                                 val statusTag = when {
                                                     !noble.alive -> "DECEASED"
+                                                    capturedBy != null -> "CAPTIVE"
+                                                    noble.spouseNobleId == "PLAYER_HERO" -> "YOUR SPOUSE"
                                                     noble.isRuler -> "MONARCH"
                                                     noble.isWidowed && noble.spouseNobleId == null -> "WIDOWED"
                                                     noble.spouseNobleId != null -> "MARRIED"
-                                                    noble.isEligibleForMarriage -> "UNWED"
+                                                    noble.age >= 18 -> "UNWED"
                                                     else -> "NOBLE"
                                                 }
                                                 Text(
                                                     "$statusTag • Favor ${noble.favorWithPlayer} • Loyalty ${noble.loyaltyToRuler}%",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = when {
-                                                        !noble.alive -> CrimsonBanner
+                                                        !noble.alive || capturedBy != null -> CrimsonBanner
+                                                        noble.spouseNobleId == "PLAYER_HERO" -> ForestEmerald
                                                         noble.isWidowed -> FrostCyan
                                                         noble.favorWithPlayer >= 15 -> ForestEmerald
                                                         else -> BurnishedGold
@@ -305,33 +310,18 @@ fun EncyclopediaScreen(
                                                 )
                                             }
                                         }
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.End) {
-                                            if (coords != null) {
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        SoundManager.playUiClick()
-                                                        onLocateOnMap(coords.first, coords.second)
-                                                    },
-                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                                    modifier = Modifier.testTag("locate_noble_${noble.id}")
-                                                ) {
-                                                    Icon(Icons.Default.MyLocation, contentDescription = "Locate", tint = BurnishedGold, modifier = Modifier.size(16.dp))
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Text("Track", style = MaterialTheme.typography.labelSmall, color = BurnishedGold)
-                                                }
-                                            }
-                                            if (noble.alive) {
-                                                Button(
-                                                    onClick = {
-                                                        SoundManager.playUiClick()
-                                                        onTalkToNoble(noble.id)
-                                                    },
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue, contentColor = WarmParchment),
-                                                    modifier = Modifier.testTag("wiki_talk_noble_${noble.id}")
-                                                ) {
-                                                    Text("Speak", style = MaterialTheme.typography.labelSmall)
-                                                }
+                                        if (coords != null) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    SoundManager.playUiClick()
+                                                    onLocateOnMap(coords.first, coords.second)
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                                modifier = Modifier.testTag("locate_noble_${noble.id}")
+                                            ) {
+                                                Icon(Icons.Default.MyLocation, contentDescription = "Locate", tint = BurnishedGold, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Track", style = MaterialTheme.typography.labelSmall, color = BurnishedGold)
                                             }
                                         }
                                     }
@@ -341,6 +331,13 @@ fun EncyclopediaScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = FrostCyan
                                     )
+                                    if (noble.personalStory.isNotBlank()) {
+                                        Text(
+                                            noble.personalStory,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = AgedScroll
+                                        )
+                                    }
 
                                     val kinParts = buildList {
                                         if (parent != null) add("Kin: ${parent.title} ${parent.name}")
@@ -381,17 +378,11 @@ fun EncyclopediaScreen(
                             val myFac = campaign.clan.allegianceFactionId?.let { factionById[it] }
                             WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Image(
-                                        painter = painterResource(
-                                            id = if (campaign.clan.allegianceType == AllegianceType.RULER) R.drawable.spr_clan_royal
-                                            else R.drawable.spr_clan_warband
-                                        ),
-                                        contentDescription = campaign.clan.clanName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(56.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .border(1.5.dp, BurnishedGold, RoundedCornerShape(10.dp))
+                                    HeraldicBannerIcon(
+                                        sigil = campaign.clan.bannerSigil ?: campaign.hero.sigil,
+                                        bannerColorHex = campaign.hero.bannerColorHex,
+                                        secondaryColorHex = campaign.hero.bannerSecondaryColorHex,
+                                        size = 54.dp
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("${campaign.clan.clanName} (Your Clan)", style = MaterialTheme.typography.titleMedium, color = PaleGold)
@@ -422,16 +413,10 @@ fun EncyclopediaScreen(
                             }
                             WarPanelCard(modifier = Modifier.fillMaxWidth()) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Image(
-                                        painter = painterResource(
-                                            id = if (members.any { it.isRuler }) R.drawable.spr_clan_royal else R.drawable.spr_clan_warband
-                                        ),
-                                        contentDescription = clanName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(50.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .border(1.dp, Color(fac?.colorHex ?: 0xFFC29B48L), RoundedCornerShape(10.dp))
+                                    HeraldicBannerIcon(
+                                        sigil = fac?.sigil ?: BannerSigil.CROWN,
+                                        bannerColorHex = fac?.colorHex ?: 0xFFC29B48L,
+                                        size = 48.dp
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(clanName, style = MaterialTheme.typography.titleMedium, color = PaleGold)
@@ -545,16 +530,16 @@ fun EncyclopediaScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         val iconRes = when (s.type) {
-                                            SettlementType.TOWN -> R.drawable.spr_town_citadel
-                                            SettlementType.CASTLE -> R.drawable.spr_castle_keep
-                                            SettlementType.VILLAGE -> R.drawable.spr_village_cluster
+                                            SettlementType.TOWN -> R.drawable.img_tavern_hall_1796799554727
+                                            SettlementType.CASTLE -> R.drawable.img_siege_assault_1796799554460
+                                            SettlementType.VILLAGE -> R.drawable.img_campaign_hero_1796779682601
                                         }
                                         Image(
                                             painter = painterResource(id = iconRes),
                                             contentDescription = s.name,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier
-                                                .size(46.dp)
+                                                .size(52.dp)
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .border(1.dp, Color(fac?.colorHex ?: 0xFFC29B48L), RoundedCornerShape(8.dp))
                                         )

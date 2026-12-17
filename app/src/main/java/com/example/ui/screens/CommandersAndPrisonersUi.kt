@@ -124,7 +124,8 @@ fun LazyListScope.npcCommandersSection(
     campaign: CampaignState,
     onAssignCaptain: (String, TroopFormation?) -> Unit,
     onDispatchCommander: (String) -> Unit,
-    onRecallCommander: (String) -> Unit
+    onRecallCommander: (String) -> Unit,
+    onTalkToCompanion: (String) -> Unit = {}
 ) {
     item {
         Text(
@@ -176,6 +177,13 @@ fun LazyListScope.npcCommandersSection(
                         )
                         Text(cmp.bio, style = MaterialTheme.typography.bodySmall, color = AgedScroll, maxLines = 2)
                     }
+                    OutlinedButton(
+                        onClick = { onTalkToCompanion(cid) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("talk_squad_companion_$cid")
+                    ) {
+                        Text("Speak", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
+                    }
                 }
 
                 if (fieldParty != null) {
@@ -203,7 +211,7 @@ fun LazyListScope.npcCommandersSection(
                     }
                 } else {
                     Text(
-                        "Assign Formation Captain (+18% Attack & Armor + Banner in 2D Battle):",
+                        "Assign Formation Captain (+18% Attack & Armor + Banner in 3D Battle):",
                         style = MaterialTheme.typography.labelSmall,
                         color = FrostCyan
                     )

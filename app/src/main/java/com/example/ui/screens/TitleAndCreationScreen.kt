@@ -50,149 +50,282 @@ fun TitleScreen(
     onLoadCampaign: (String) -> Unit,
     onDeleteCampaign: (String) -> Unit
 ) {
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianNight)
     ) {
-        // Top Atmospheric Hero Artwork
+        val isLandscape = maxWidth > maxHeight
+
+        // Atmospheric Hero Artwork
         Image(
             painter = painterResource(id = R.drawable.img_campaign_hero_1796779682601),
             contentDescription = "Medieval warlord overlooking Calradia",
             modifier = Modifier
                 .fillMaxWidth()
-                .height(330.dp),
+                .fillMaxHeight(if (isLandscape) 0.85f else 0.45f),
             contentScale = ContentScale.Crop
         )
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(330.dp)
+                .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            ObsidianNight.copy(alpha = 0.25f),
-                            ObsidianNight.copy(alpha = 0.55f),
-                            ObsidianNight
+                            ObsidianNight.copy(alpha = 0.35f),
+                            ObsidianNight.copy(alpha = 0.72f),
+                            ObsidianNight.copy(alpha = 0.96f)
                         )
                     )
                 )
         )
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 20.dp, vertical = 16.dp)
-                .widthIn(max = 640.dp)
-                .align(Alignment.Center)
-        ) {
-            Spacer(modifier = Modifier.height(140.dp))
-
-            Text(
-                text = "IRONCROWN",
-                style = MaterialTheme.typography.displayLarge,
-                color = PaleGold
-            )
-            Text(
-                text = "Sandbox Conquest, Dynamic Trade & 2D Tactical Warfare",
-                style = MaterialTheme.typography.bodyLarge,
-                color = WarmParchment.copy(alpha = 0.9f)
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Button(
-                onClick = onNewCampaign,
+        if (isLandscape) {
+            Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .testTag("new_campaign_button"),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = BurnishedGold,
-                    contentColor = ObsidianNight
-                ),
-                shape = RoundedCornerShape(10.dp)
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("NEW SANDBOX CAMPAIGN", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            Text(
-                text = "SAVED CHRONICLES",
-                style = MaterialTheme.typography.titleLarge,
-                color = BurnishedGold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            if (savedCampaigns.isEmpty()) {
-                WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Default.Shield, contentDescription = null, tint = AgedScroll, modifier = Modifier.size(28.dp))
-                        Column {
-                            Text("No Saved Chronicles Yet", style = MaterialTheme.typography.titleMedium, color = WarmParchment)
-                            Text(
-                                "Forge your banner and conquer Calradia. Your campaigns save automatically on-device.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = AgedScroll
-                            )
-                        }
+                Column(
+                    modifier = Modifier
+                        .weight(0.45f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "IRONCROWN",
+                        style = MaterialTheme.typography.displayLarge,
+                        color = PaleGold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Sandbox Conquest, Dynamic Trade & 3D Tactical Warfare",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = WarmParchment.copy(alpha = 0.92f)
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Button(
+                        onClick = onNewCampaign,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("new_campaign_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BurnishedGold,
+                            contentColor = ObsidianNight
+                        ),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("NEW SANDBOX CAMPAIGN", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                 }
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize()
+
+                Column(
+                    modifier = Modifier
+                        .weight(0.55f)
+                        .fillMaxHeight()
                 ) {
-                    items(savedCampaigns, key = { it.saveId }) { save ->
-                        WarPanelCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onLoadCampaign(save.saveId) }
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "SAVED CHRONICLES",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = BurnishedGold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    if (savedCampaigns.isEmpty()) {
+                        WarPanelCard(modifier = Modifier.fillMaxWidth()) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Icon(Icons.Default.Shield, contentDescription = null, tint = AgedScroll, modifier = Modifier.size(28.dp))
+                                Column {
+                                    Text("No Saved Chronicles Yet", style = MaterialTheme.typography.titleMedium, color = WarmParchment)
                                     Text(
-                                        text = save.campaignName,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = PaleGold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${save.cultureName}  •  Day ${save.day}  •  Clan Tier ${save.clanTier}",
+                                        "Forge your banner and conquer Calradia. Your campaigns save automatically on-device.",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = AgedScroll
                                     )
-                                    Text(
-                                        text = "${save.partyCount} Troops  •  ${save.gold} Denars",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = BurnishedGold
-                                    )
                                 }
-                                IconButton(
-                                    onClick = {
-                                        SoundManager.playUiClick()
-                                        onLoadCampaign(save.saveId)
-                                    },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(savedCampaigns, key = { it.saveId }) { save ->
+                                WarPanelCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onLoadCampaign(save.saveId) }
                                 ) {
-                                    Icon(Icons.Default.PlayArrow, contentDescription = "Resume Campaign", tint = ForestEmerald)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = save.campaignName,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = PaleGold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${save.cultureName}  •  Day ${save.day}  •  Clan Tier ${save.clanTier}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = AgedScroll
+                                            )
+                                            Text(
+                                                text = "${save.partyCount} Troops  •  ${save.gold} Denars",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = BurnishedGold
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                SoundManager.playUiClick()
+                                                onLoadCampaign(save.saveId)
+                                            },
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Icon(Icons.Default.PlayArrow, contentDescription = "Resume Campaign", tint = ForestEmerald)
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                SoundManager.playUiClick()
+                                                onDeleteCampaign(save.saveId)
+                                            },
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Delete Save", tint = CrimsonBanner)
+                                        }
+                                    }
                                 }
-                                IconButton(
-                                    onClick = {
-                                        SoundManager.playUiClick()
-                                        onDeleteCampaign(save.saveId)
-                                    },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .widthIn(max = 640.dp)
+                    .align(Alignment.Center)
+            ) {
+                Spacer(modifier = Modifier.height(100.dp))
+
+                Text(
+                    text = "IRONCROWN",
+                    style = MaterialTheme.typography.displayLarge,
+                    color = PaleGold
+                )
+                Text(
+                    text = "Sandbox Conquest, Dynamic Trade & 3D Tactical Warfare",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = WarmParchment.copy(alpha = 0.9f)
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Button(
+                    onClick = onNewCampaign,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("new_campaign_button"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BurnishedGold,
+                        contentColor = ObsidianNight
+                    ),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("NEW SANDBOX CAMPAIGN", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Text(
+                    text = "SAVED CHRONICLES",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = BurnishedGold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                if (savedCampaigns.isEmpty()) {
+                    WarPanelCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Default.Shield, contentDescription = null, tint = AgedScroll, modifier = Modifier.size(28.dp))
+                            Column {
+                                Text("No Saved Chronicles Yet", style = MaterialTheme.typography.titleMedium, color = WarmParchment)
+                                Text(
+                                    "Forge your banner and conquer Calradia. Your campaigns save automatically on-device.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = AgedScroll
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(savedCampaigns, key = { it.saveId }) { save ->
+                            WarPanelCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onLoadCampaign(save.saveId) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Delete Save", tint = CrimsonBanner)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = save.campaignName,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = PaleGold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${save.cultureName}  •  Day ${save.day}  •  Clan Tier ${save.clanTier}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = AgedScroll
+                                        )
+                                        Text(
+                                            text = "${save.partyCount} Troops  •  ${save.gold} Denars",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = BurnishedGold
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            SoundManager.playUiClick()
+                                            onLoadCampaign(save.saveId)
+                                        },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = "Resume Campaign", tint = ForestEmerald)
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            SoundManager.playUiClick()
+                                            onDeleteCampaign(save.saveId)
+                                        },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete Save", tint = CrimsonBanner)
+                                    }
                                 }
                             }
                         }
@@ -227,8 +360,8 @@ fun CharacterCreationScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
@@ -242,14 +375,14 @@ fun CharacterCreationScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(ForgedIron)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(16.dp)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 Button(
                     onClick = { onConfirmCreate(heroName, selectedCulture, selectedBackground, selectedSigil, selectedColor) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(48.dp)
                         .testTag("start_campaign_button"),
                     colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
                     shape = RoundedCornerShape(10.dp)
@@ -263,9 +396,10 @@ fun CharacterCreationScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Identity & Banner Preview
             WarPanelCard(modifier = Modifier.fillMaxWidth()) {

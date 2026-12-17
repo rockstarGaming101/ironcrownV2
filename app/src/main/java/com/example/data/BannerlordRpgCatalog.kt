@@ -180,7 +180,7 @@ object BannerlordRpgCatalog {
 
         // Riding & Athletics & Smithing
         SkillPerk("perk_rid_nomad", BannerSkill.RIDING, 25, "Nomadic Traditions", 0, "+12% Campaign Map Cavalry Speed"),
-        SkillPerk("perk_rid_charger", BannerSkill.RIDING, 50, "Full Speed", 0, "+20% Mounted Charge Impact in 2D Battle"),
+        SkillPerk("perk_rid_charger", BannerSkill.RIDING, 50, "Full Speed", 0, "+20% Mounted Charge Impact in 3D Battle"),
         SkillPerk("perk_ath_sturdy", BannerSkill.ATHLETICS, 25, "Mighty Blow", 0, "+25 Hero Max HP & +10% Foot Speed"),
         SkillPerk("perk_ath_wellbuilt", BannerSkill.ATHLETICS, 50, "Peak Form", 0, "+35 Hero Max HP & +15% Stamina"),
         SkillPerk("perk_smi_forger", BannerSkill.SMITHING, 25, "Efficient Smelter", 0, "+30% Forge Minigame Earnings"),
@@ -215,7 +215,50 @@ object BannerlordRpgCatalog {
         val list = mutableListOf<NoblePerson>()
         val townsByFac = settlements.filter { it.type != SettlementType.VILLAGE }.groupBy { it.factionId }
 
-        factions.forEach { fac ->
+        val rulerLoreByFac = mapOf(
+            "fac_empire" to Triple(
+                NoblePersonality.CALCULATING,
+                "Since Emperor Arenicos's murder, I have held the Southern provinces together through law, lineage, and hard silver.",
+                "Restore imperial legitimacy and ensure my daughter Ira inherits an unbroken crown."
+            ),
+            "fac_north_empire" to Triple(
+                NoblePersonality.UPSTANDING,
+                "As Senator and Archon, I stood against tyranny when Arenicos died; only the Senate's ancient constitution can save Calradia from warlords.",
+                "Preserve republican Senate law across the northern cities and rally patrician houses."
+            ),
+            "fac_west_empire" to Triple(
+                NoblePersonality.MARTIAL,
+                "I marched twenty years with the frontier legions while Senate bureaucrats grew fat in marble villas. Soldiers, not senators, bleed for the Empire.",
+                "Crush border invaders and forge a soldier's Empire under iron discipline."
+            ),
+            "fac_vlandir" to Triple(
+                NoblePersonality.CUNNING,
+                "My banner knights crushed border rebellions for twenty years, yet every baronial council tests my grip on the realm.",
+                "Keep proud barons obedient while expanding into the rich central valleys."
+            ),
+            "fac_styrgja" to Triple(
+                NoblePersonality.CRUEL,
+                "I buried rivals beneath northern snow to win the Grand Principality; mercy only invites knives in the dark.",
+                "Break Vlandian border castles and keep northern boyars in check."
+            ),
+            "fac_khuzaar" to Triple(
+                NoblePersonality.MARTIAL,
+                "From youth I rode across the eastern plains, uniting rival steppe hordes beneath the dragon standard.",
+                "Sweep over imperial cities and prove steppe horse-lords answer to none."
+            ),
+            "fac_asarai" to Triple(
+                NoblePersonality.UPSTANDING,
+                "Before taking the Sultan's seal, I judged caravan disputes and forged treaties between desert tribes by fair weight.",
+                "Guard southern trade roads and uphold oaths signed in my court."
+            ),
+            "fac_battania" to Triple(
+                NoblePersonality.MARTIAL,
+                "I rose from highland war-chieftain to High King by winning blood-feuds and ambushing invading legions in the mist.",
+                "Defend our mountain valleys and win lasting glory for the clans."
+            )
+        )
+
+        factions.forEachIndexed { facIdx, fac ->
             val fiefs = townsByFac[fac.id].orEmpty()
             val capital = fiefs.firstOrNull()?.id ?: settlements.first().id
             val fiefB = fiefs.getOrNull(1)?.id ?: capital
@@ -224,6 +267,13 @@ object BannerlordRpgCatalog {
             val rulerFemale = fac.rulerName.contains("Empress") || fac.rulerName.contains("Queen")
             val isRhagaea = fac.id == "fac_empire"
             val rulerId = "nob_${fac.id}_ruler"
+            val rulerCruel = if (facIdx % 3 == 1) 1 else if (facIdx % 3 == 2) -1 else 0
+            val rulerHonor = if (facIdx % 2 == 0) 1 else 0
+            val rLore = rulerLoreByFac[fac.id] ?: Triple(
+                NoblePersonality.CALCULATING,
+                "I forged my crown through war and council alike across ${fac.name}.",
+                "Secure my dynasty's borders."
+            )
             list.add(
                 NoblePerson(
                     id = rulerId,
@@ -234,7 +284,7 @@ object BannerlordRpgCatalog {
                     age = if (isRhagaea) 44 else 46,
                     isFemale = rulerFemale,
                     isRuler = true,
-                    isEligibleForMarriage = false,
+                    isEligibleForMarriage = true,
                     favorWithPlayer = 5,
                     loyaltyToRuler = 100,
                     charisma = 5,
@@ -243,21 +293,38 @@ object BannerlordRpgCatalog {
                     partyId = "lord_${fac.id}_1",
                     title = if (rulerFemale) "Empress" else "Sovereign",
                     isWidowed = isRhagaea,
-                    deceasedSpouseName = if (isRhagaea) "Emperor Arenicos" else null
+                    deceasedSpouseName = if (isRhagaea) "Emperor Arenicos" else null,
+                    currentLocationId = capital,
+                    cruelTrait = rulerCruel,
+                    honorTrait = rulerHonor,
+                    personality = rLore.first,
+                    personalStory = rLore.second,
+                    ambitionNote = rLore.third,
+                    treasuryGold = 4500,
+                    lastSeenSettlementId = capital,
+                    lastSeenDay = 1,
+                    restingSettlementId = capital,
+                    restingUntilDay = 2
                 )
             )
 
             // Heir / Daughter or Son eligible for marriage!
-            val heirNames = when (fac.culture) {
-                CultureId.EMPIRE -> listOf("Ira" to true, "Orestes" to false, "Nadea" to true, "Lucon" to false)
-                CultureId.VLANDIR -> listOf("Liena" to true, "Aldenric" to false, "Silvind" to true, "Vartin" to false)
-                CultureId.STYRGJA -> listOf("Svana" to true, "Vyldar" to false, "Siga" to true, "Ragnarok" to false)
-                CultureId.KHUZAAR -> listOf("Abagai" to true, "Mesui" to true, "Hurunag" to false, "Tulag" to false)
-                CultureId.ASARAI -> listOf("Arwa" to true, "Ziyad" to false, "Sora" to true, "Adram" to false)
-                CultureId.BATTANIA -> listOf("Corein" to true, "Mengus" to false, "Ladogual" to true, "Ergeon" to false)
+            val heirNames = when (fac.id) {
+                "fac_empire" -> listOf("Ira" to true, "Orestes" to false, "Nadea" to true, "Porphyrion" to false)
+                "fac_north_empire" -> listOf("Sora" to true, "Penton" to false, "Chason" to true, "Tynops" to false)
+                "fac_west_empire" -> listOf("Zena" to true, "Comnos" to false, "Dionicos" to true, "Apys" to false)
+                else -> when (fac.culture) {
+                    CultureId.EMPIRE -> listOf("Ira" to true, "Orestes" to false, "Nadea" to true, "Porphyrion" to false)
+                    CultureId.VLANDIR -> listOf("Liena" to true, "Aldenric" to false, "Silvind" to true, "Vartin" to false)
+                    CultureId.STYRGJA -> listOf("Svana" to true, "Vyldar" to false, "Siga" to true, "Ragnarok" to false)
+                    CultureId.KHUZAAR -> listOf("Abagai" to true, "Mesui" to true, "Hurunag" to false, "Tulag" to false)
+                    CultureId.ASARAI -> listOf("Arwa" to true, "Ziyad" to false, "Soraia" to true, "Adram" to false)
+                    CultureId.BATTANIA -> listOf("Corein" to true, "Mengus" to false, "Ladogual" to true, "Ergeon" to false)
+                }
             }
 
-            // Two Senior Clan Warchiefs
+            // Two Senior Clan Warchiefs (all single adults >= 18 are eligible for marriage equally)
+            val l2Personality = if (facIdx % 2 == 0) NoblePersonality.CUNNING else NoblePersonality.UPSTANDING
             list.add(
                 NoblePerson(
                     id = "nob_${fac.id}_lord2",
@@ -268,16 +335,27 @@ object BannerlordRpgCatalog {
                     age = 41,
                     isFemale = false,
                     isRuler = false,
-                    isEligibleForMarriage = false,
+                    isEligibleForMarriage = true,
                     favorWithPlayer = 0,
                     loyaltyToRuler = 72,
                     charisma = 4,
                     prowess = 4,
                     homeSettlementId = fiefB,
                     partyId = "lord_${fac.id}_2",
-                    title = "Warchief"
+                    title = "Warchief",
+                    isWidowed = true,
+                    currentLocationId = null,
+                    cruelTrait = if (facIdx % 2 == 0) 1 else -1,
+                    honorTrait = if (facIdx % 2 == 0) -1 else 1,
+                    personality = l2Personality,
+                    personalStory = "I lost my first wife during the frontier wars and raised my house's retainers alone. Our clan remembers who brings victory—and who breaks promises.",
+                    ambitionNote = "Protect House ${heirNames[1].first}'s fiefs and secure a worthy match for my kin.",
+                    treasuryGold = 2800,
+                    lastSeenSettlementId = fiefB,
+                    lastSeenDay = 1
                 )
             )
+            val l3Personality = if (facIdx % 2 == 1) NoblePersonality.CRUEL else NoblePersonality.MARTIAL
             list.add(
                 NoblePerson(
                     id = "nob_${fac.id}_lord3",
@@ -295,11 +373,20 @@ object BannerlordRpgCatalog {
                     prowess = 5,
                     homeSettlementId = fiefC,
                     partyId = "lord_${fac.id}_3",
-                    title = "Warchief"
+                    title = "Warchief",
+                    currentLocationId = null,
+                    cruelTrait = if (facIdx % 2 == 1) 2 else 0,
+                    honorTrait = if (facIdx % 2 == 1) -1 else 1,
+                    personality = l3Personality,
+                    personalStory = "I spent my youth riding vanguard patrols while older lords grew fat in keeps. Show me steel and war-spoils, not hollow etiquette.",
+                    ambitionNote = "Win greater fiefs and command of the realm's forward host.",
+                    treasuryGold = 2200,
+                    lastSeenSettlementId = fiefC,
+                    lastSeenDay = 1
                 )
             )
 
-            // Two Eligible Royal / Noble Scions (Daughters & Sons to court & marry!)
+            // Two Eligible Royal / Noble Scions holding court in their keeps' Great Halls!
             list.add(
                 NoblePerson(
                     id = "nob_${fac.id}_scion1",
@@ -317,7 +404,18 @@ object BannerlordRpgCatalog {
                     charisma = 4,
                     prowess = 3,
                     homeSettlementId = capital,
-                    title = if (heirNames[0].second) "Lady" else "Warchief"
+                    currentLocationId = capital,
+                    title = if (heirNames[0].second) "Lady" else "Warchief",
+                    cruelTrait = -1,
+                    honorTrait = 1,
+                    personality = NoblePersonality.UPSTANDING,
+                    personalStory = "Raised inside the Great Hall amid envoys and war-maps, I judge suitors by deeds rather than gilded armor. A true banner rises through trial.",
+                    ambitionNote = "Uphold the prestige of Clan ${fac.name.split(" ").last()} in court and alliance.",
+                    treasuryGold = 1800,
+                    lastSeenSettlementId = capital,
+                    lastSeenDay = 1,
+                    restingSettlementId = capital,
+                    restingUntilDay = 9999
                 )
             )
             list.add(
@@ -337,7 +435,18 @@ object BannerlordRpgCatalog {
                     charisma = 4,
                     prowess = 3,
                     homeSettlementId = fiefB,
-                    title = if (heirNames[2].second) "Lady" else "Warchief"
+                    currentLocationId = fiefB,
+                    title = if (heirNames[2].second) "Lady" else "Warchief",
+                    cruelTrait = 0,
+                    honorTrait = 1,
+                    personality = NoblePersonality.MARTIAL,
+                    personalStory = "I grew up watching our keep's garrison drill at dawn and reading chronicles of heroes who began as nameless riders.",
+                    ambitionNote = "Forge a noble match that strengthens House ${heirNames[1].first}.",
+                    treasuryGold = 1600,
+                    lastSeenSettlementId = fiefB,
+                    lastSeenDay = 1,
+                    restingSettlementId = fiefB,
+                    restingUntilDay = 9999
                 )
             )
         }
@@ -354,33 +463,75 @@ object BannerlordRpgCatalog {
     val storyChapters: List<StoryChapterMeta> = listOf(
         StoryChapterMeta(
             1,
-            "Chapter I: Ashes of Pendraic",
-            "Survivors whisper that three fragments of Emperor Neretzes' Dragon Banner remain hidden across Calradia's great courts.",
-            "Raise your Clan to Tier 1, muster 18 soldiers, and gather 3 clues from Nobles or Town Notables."
+            "Chapter I: Ashes of the Caravan",
+            "Raiders shattered your family caravan. Ride beside your elder brother on the practice field or skip straight to the hunt.",
+            "Defeat 1 Marauder band or win an Arena round (or press Skip Tutorial in Story Log)."
         ),
         StoryChapterMeta(
             2,
-            "Chapter II: Forge the Dragon Banner",
-            "Old warlords across Vlandia, the Southern Empire, and Battania hold pieces of the imperial standard.",
-            "Win Favor (+15+) with 2 Nobles or complete 2 Quests to uncover all 3 Banner Fragments."
+            "Chapter II: Blood of Our Blood",
+            "Radagos's slavers drag your sister in chains across the borderlands. Track down their warband and bring her home.",
+            "Hunt down and defeat Radagos's Slave-Train near your home town to free your sister."
         ),
         StoryChapterMeta(
             3,
-            "Chapter III: Claiming a Destiny",
-            "With the Dragon Banner restored, declare yourself a Sovereign King or swear fealty as High Vassal and hold a castle or town.",
-            "Own at least 1 Castle/Town or lead a Realm with Clan Tier 2+."
+            "Chapter III: A Name Upon a Banner",
+            "A wanderer with steel and kin is still nameless in Calradia's courts. Rally followers and proclaim your Clan Banner.",
+            "Reach 10+ troops, 500+ Denars, and 50+ Renown, then press Establish Clan."
         ),
         StoryChapterMeta(
             4,
-            "Chapter IV: War for the Ironcrown",
-            "Rival crowns tremble before your dynasty. Unite 4+ fortified Towns or Castles under your kingdom's rule.",
-            "Hold 4 fortified Fiefs across Calradia to ascend as High Emperor!"
+            "Chapter IV: Echoes of Pendraic",
+            "Veterans of the Great Battle whisper that fragments of Emperor Neretzes' Dragon Banner lie hidden in Calradian towns.",
+            "Investigate Notables or Warchiefs across 3 towns or castles to recover 3 Banner Fragments."
         ),
         StoryChapterMeta(
             5,
-            "Epilogue: Sovereign of Calradia",
-            "Your dynasty's name is carved into Calradian marble. Rule through your heirs across generations!",
-            "Sandbox Dynasty Mode Unlocked (+250 Fame & +40 Influence)."
+            "Chapter V: Reforging the Dragon Banner",
+            "With three ancient shards in hand, bind the Dragon Banner of Neretzes and awaken the eyes of rival kings.",
+            "Complete the 3 Dragon Banner fragments to reforge the Imperial Standard."
+        ),
+        StoryChapterMeta(
+            6,
+            "Chapter VI: Whispers of the Conspiracy",
+            "Secret agents rally outlaw warbands to silence your rising house. Crush Conspiracy Warbands across the provinces.",
+            "Defeat 2 Conspiracy Warbands or win 4+ field battles against hostile forces."
+        ),
+        StoryChapterMeta(
+            7,
+            "Chapter VII: Crown or Oath",
+            "The Dragon Banner demands a throne. Claim a fortified Castle or Town as Sovereign Monarch or sworn High Vassal.",
+            "Hold at least 1 Castle/Town and raise your Clan to Tier 2+."
+        ),
+        StoryChapterMeta(
+            8,
+            "Chapter VIII: Breaking the Coalition",
+            "Coalition marshals test your frontier garrisons. Expand your dynasty's renown, allies, and officer corps.",
+            "Reach Clan Tier 3+ and command 2+ Commanders or Caravans alongside an owned Fief."
+        ),
+        StoryChapterMeta(
+            9,
+            "Chapter IX: Forge of Sovereignty",
+            "Realms endure through law as much as steel. Enact royal charters and command a network of strongholds.",
+            "Control 4+ fortified Fiefs (or serve a kingdom holding 8+) and enact 2+ Kingdom Policies."
+        ),
+        StoryChapterMeta(
+            10,
+            "Chapter X: Twilight of Rivals",
+            "Great kingdoms yield before your marshals. Let your Fame echo from Battanian highlands to Aserai sands.",
+            "Hold 6+ Fiefs and reach 600+ Hero Fame."
+        ),
+        StoryChapterMeta(
+            11,
+            "Chapter XI: Heart of Calradia",
+            "Nearly the entire continent bows to your house. Secure your lineage through marriage, heirs, or elevated vassal clans.",
+            "Hold 9+ Fiefs and secure a Spouse, Heir, or Vassal Warchief."
+        ),
+        StoryChapterMeta(
+            12,
+            "Chapter XII: Eternal Dynasty",
+            "Your dynasty is carved in Calradian marble across generations. Rule forever in Endless Chronicle Mode!",
+            "Grand Campaign Complete (+300 Fame, +50 Influence & Endless Dynastic Sandbox Unlocked)."
         )
     )
 }

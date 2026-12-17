@@ -279,6 +279,12 @@ object CommanderAndPrisonerEngine {
     fun executeCapturedLord(state: CampaignState, lordId: String): ActionOutcome {
         val lord = state.capturedLords.firstOrNull { it.id == lordId }
             ?: return ActionOutcome(state, "Prisoner not found.", false)
+        val cleanName = lord.name.removeSuffix("'s Host").trim()
+        val matchingNoble = state.nobles.firstOrNull { n ->
+            n.alive && (n.partyId == lord.sourcePartyId ||
+                n.name.equals(cleanName, ignoreCase = true) ||
+                "${n.title} ${n.name}".equals(cleanName, ignoreCase = true))
+        }
 
         val relMap = state.clan.relationWithFactions.toMutableMap()
         state.factions.forEach { fac ->
@@ -289,40 +295,57 @@ object CommanderAndPrisonerEngine {
             }
         }
 
-        // Weaken enemy noble count and delay replacement lord party
-        val nextFactions = state.factions.map { fac ->
-            if (fac.id == lord.factionId) {
-                fac.copy(
-                    warExhaustion = (fac.warExhaustion + 20).coerceAtMost(100),
-                    nobleClansCount = (fac.nobleClansCount - 1).coerceAtLeast(1)
+        var updated = if (matchingNoble != null) {
+            LegacyAndPoliticsEngine.resolveNobleDeathOrExecution(
+                state = state.copy(
+                    capturedLords = state.capturedLords.filterNot { it.id == lordId },
+                    clan = state.clan.copy(relationWithFactions = relMap)
+                ),
+                victimNobleId = matchingNoble.id,
+                reasonSummary = "Executed by ${state.hero.name}",
+                killerName = state.hero.name,
+                killerNobleId = null,
+                killerFactionId = state.clan.allegianceFactionId,
+                isExecution = true
+            ).let { post ->
+                post.copy(
+                    executedLords = (post.executedLords + lord.name).distinct()
                 )
-            } else fac
-        }
-        val nextParties = state.worldParties.map { wp ->
-            if (wp.id == lord.sourcePartyId) {
-                wp.copy(
-                    name = "Heir of ${lord.name.removeSuffix("'s Host").take(14)}",
-                    troops = emptyList(),
-                    defeatedUntilDay = state.day + 22
-                )
-            } else wp
+            }
+        } else {
+            val nextFactions = state.factions.map { fac ->
+                if (fac.id == lord.factionId) {
+                    fac.copy(
+                        warExhaustion = (fac.warExhaustion + 20).coerceAtMost(100),
+                        nobleClansCount = (fac.nobleClansCount - 1).coerceAtLeast(1)
+                    )
+                } else fac
+            }
+            val nextParties = state.worldParties.map { wp ->
+                if (wp.id == lord.sourcePartyId) {
+                    wp.copy(
+                        name = "Heir of ${lord.name.removeSuffix("'s Host").take(14)}",
+                        troops = emptyList(),
+                        defeatedUntilDay = state.day + 22
+                    )
+                } else wp
+            }
+            val log = CampaignLogEntry(
+                state.day,
+                "EXECUTION! ${state.hero.name} put ${lord.name} to the headsman's axe across Calradia!",
+                LogCategory.WAR
+            )
+            state.copy(
+                capturedLords = state.capturedLords.filterNot { it.id == lordId },
+                executedLords = (state.executedLords + lord.name).distinct(),
+                dread = state.dread + 20,
+                factions = nextFactions,
+                worldParties = nextParties,
+                clan = state.clan.copy(relationWithFactions = relMap),
+                chronicle = (listOf(log) + state.chronicle).take(40)
+            )
         }
 
-        val log = CampaignLogEntry(
-            state.day,
-            "EXECUTION! ${state.hero.name} put ${lord.name} to the headsman's axe across Calradia!",
-            LogCategory.WAR
-        )
-
-        var updated = state.copy(
-            capturedLords = state.capturedLords.filterNot { it.id == lordId },
-            executedLords = state.executedLords + lord.name,
-            dread = state.dread + 20,
-            factions = nextFactions,
-            worldParties = nextParties,
-            clan = state.clan.copy(relationWithFactions = relMap),
-            chronicle = (listOf(log) + state.chronicle).take(40)
-        )
         if (lord.factionId != null) {
             updated = CampaignEngine.applyHostileActOnFaction(updated, lord.factionId, "Executed ${lord.name}")
         }

@@ -35,11 +35,10 @@ import com.example.ui.theme.*
 
 fun LazyListScope.clanRolesAndFamilySection(
     campaign: CampaignState,
-    onAssignClanRole: (ClanRole, String) -> Unit,
-    onSpendIntimateTime: () -> Unit
+    onAssignClanRole: (ClanRole, String) -> Unit
 ) {
     item {
-        Text("CLAN ROLES (BANNERLORD OFFICERS)", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+        Text("CLAN ROLES (GAME OFFICERS)", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
     }
 
     val candidates = buildList {
@@ -125,22 +124,30 @@ fun LazyListScope.clanRolesAndFamilySection(
                         )
                     }
                 } else {
-                    val daysSinceIntimate = campaign.day - campaign.clan.lastIntimateDay
-                    val onCooldown = campaign.clan.lastIntimateDay > 0 && daysSinceIntimate < 7
-                    Button(
-                        onClick = {
-                            SoundManager.playMarriageBells()
-                            onSpendIntimateTime()
-                        },
-                        enabled = !onCooldown,
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner, contentColor = PaleGold),
-                        modifier = Modifier.fillMaxWidth().testTag("spend_intimate_time_button")
+                    val anchorDay = maxOf(campaign.clan.marriageDay, campaign.clan.lastPregnancyRollDay)
+                    val daysUntilNext = (7 - (campaign.day - anchorDay)).coerceIn(0, 7)
+                    val motherAge = if (campaign.hero.isFemale) campaign.hero.age else sp.age
+                    val chance = when {
+                        motherAge <= 32 -> 68
+                        motherAge <= 40 -> 46
+                        motherAge <= 46 -> 22
+                        else -> 6
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = SmokedBronze,
+                        border = BorderStroke(1.dp, IronBorder),
+                        modifier = Modifier.fillMaxWidth().testTag("weekly_fertility_status_card")
                     ) {
-                        Icon(Icons.Default.Favorite, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
                         Text(
-                            if (onCooldown) "Spend Intimate Time (${7 - daysSinceIntimate}d cooldown)"
-                            else "Spend Intimate Time With Spouse"
+                            if (campaign.clan.children.size >= 5) {
+                                "Noble Household Complete (5/5 heirs)."
+                            } else {
+                                "Fertility Checked Automatically Every 7 Days • Next Check in ${daysUntilNext}d (${chance}% odds at Age $motherAge)"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = FrostCyan,
+                            modifier = Modifier.padding(10.dp)
                         )
                     }
                 }
@@ -166,6 +173,17 @@ fun LazyListScope.clanRolesAndFamilySection(
                     )
                 }
             }
+            if (campaign.clan.siblings.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("Brothers & Sisters (${campaign.clan.siblings.size})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+                campaign.clan.siblings.forEach { sib ->
+                    Text(
+                        "• ${sib.name} (${sib.relation}, Age ${sib.age} • ${sib.traitTag}) — VIG ${sib.vigor}, SOC ${sib.social}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WarmParchment
+                    )
+                }
+            }
         }
     }
 }
@@ -185,7 +203,7 @@ fun NoblesDirectoryTab(
         campaign.nobles.filter { n ->
             n.alive &&
                 (selectedFactionId == "ALL" || n.factionId == selectedFactionId) &&
-                (!onlyMarriageEligible || ((n.isEligibleForMarriage || n.isWidowed || n.id == "nob_fac_empire_ruler") && n.spouseNobleId == null))
+                (!onlyMarriageEligible || (n.age >= 18 && n.spouseNobleId == null))
         }
     }
 
@@ -198,7 +216,7 @@ fun NoblesDirectoryTab(
             WarPanelCard(modifier = Modifier.fillMaxWidth()) {
                 Text("NOBLES, COURTS & MARRIAGE ALLIANCES", style = MaterialTheme.typography.titleMedium, color = PaleGold)
                 Text(
-                    "Talk to any Warchief to bestow gifts, request quests, or arrange dowry marriages (1-20,000g); Sovereign Rulers can persuade high-Favor Warchiefs to defect!",
+                    "Nobles travel between field campaigns and Great Halls. Meet them inside a settlement's Great Hall or hail their host on the road to negotiate marriage, quests, or defection (wedded spouses can always speak in Household).",
                     style = MaterialTheme.typography.bodySmall,
                     color = AgedScroll
                 )
@@ -232,7 +250,9 @@ fun NoblesDirectoryTab(
             val fac = campaign.factions.firstOrNull { it.id == noble.factionId }
             val parent = noble.parentNobleId?.let { pid -> campaign.nobles.firstOrNull { it.id == pid } }
             val homeName = campaign.settlements.firstOrNull { it.id == noble.homeSettlementId }?.name ?: noble.homeSettlementId
-            val effectiveFavor = maxOf(noble.favorWithPlayer, parent?.favorWithPlayer ?: -100)
+            val currentHallName = noble.currentLocationId?.let { lid -> campaign.settlements.firstOrNull { it.id == lid }?.name }
+            val lastSeenName = campaign.settlements.firstOrNull { it.id == (noble.lastSeenSettlementId ?: noble.homeSettlementId) }?.name ?: homeName
+            val capturedRecord = campaign.aiHeldPrisoners.firstOrNull { it.prisonerNobleId == noble.id }
 
             WarPanelCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -254,29 +274,36 @@ fun NoblesDirectoryTab(
                             )
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (fac != null) {
-                                    Image(
-                                        painter = painterResource(id = factionCrestRes(fac)),
-                                        contentDescription = fac.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.size(16.dp).clip(CircleShape)
+                                    com.example.ui.components.HeraldicBannerIcon(
+                                        sigil = fac.sigil,
+                                        bannerColorHex = fac.colorHex,
+                                        size = 18.dp
                                     )
                                 }
                                 Text(
-                                    "${noble.clanName} • ${fac?.name ?: "Independent"} • Home: $homeName",
+                                    "${noble.clanName} • ${noble.personality.label} • Home: $homeName",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = AgedScroll
                                 )
                             }
                         }
-                        if (noble.isRuler) {
+                        if (noble.spouseNobleId == "PLAYER_HERO") {
+                            Badge(containerColor = ForestEmerald) {
+                                Text("YOUR SPOUSE", color = WarmParchment, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                            }
+                        } else if (noble.isRuler) {
                             Badge(containerColor = BurnishedGold) {
                                 Text("RULER", color = ObsidianNight, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                             }
-                        } else if (noble.isWidowed && noble.spouseNobleId == null) {
+                        } else if (noble.spouseNobleId != null) {
+                            Badge(containerColor = IronBorder) {
+                                Text("MARRIED", color = AgedScroll, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                            }
+                        } else if (noble.isWidowed) {
                             Badge(containerColor = RoyalBlue) {
                                 Text("WIDOWED", color = WarmParchment, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                             }
-                        } else if (noble.isEligibleForMarriage && noble.spouseNobleId == null) {
+                        } else if (noble.age >= 18) {
                             Badge(containerColor = CrimsonBanner) {
                                 Text("UNWED", color = WarmParchment, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                             }
@@ -305,63 +332,22 @@ fun NoblesDirectoryTab(
                         )
                     }
 
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            Button(
-                                onClick = { SoundManager.playUiClick(); onTalkToNoble(noble.id) },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue, contentColor = WarmParchment),
-                                modifier = Modifier.testTag("talk_noble_${noble.id}")
-                            ) {
-                                Text("Talk", style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                        item {
-                            OutlinedButton(
-                                onClick = { SoundManager.playCoins(); onGiftNoble(noble.id, 250) },
-                                enabled = campaign.playerGold >= 250,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text("Gift 250g", style = MaterialTheme.typography.labelSmall, color = BurnishedGold)
-                            }
-                        }
-                        item {
-                            OutlinedButton(
-                                onClick = { SoundManager.playCoins(); onGiftNoble(noble.id, 500) },
-                                enabled = campaign.playerGold >= 500,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text("Gift 500g", style = MaterialTheme.typography.labelSmall, color = BurnishedGold)
-                            }
-                        }
-                        if ((noble.isEligibleForMarriage || noble.isWidowed || noble.id == "nob_fac_empire_ruler") &&
-                            noble.spouseNobleId == null && campaign.clan.spouse == null && noble.isFemale != campaign.hero.isFemale
+                    val intelText = when {
+                        noble.spouseNobleId == "PLAYER_HERO" -> "In Your Household — travels beside your banner."
+                        capturedRecord != null -> "Held captive by ${capturedRecord.captorName} since Day ${capturedRecord.capturedDay}."
+                        currentHallName != null -> "Resting in Great Hall of $currentHallName (Day ${noble.lastSeenDay}) — visit Keep to parley."
+                        else -> "On campaign — last seen near $lastSeenName (Day ${noble.lastSeenDay}). Meet on road or in Great Hall."
+                    }
+                    Text(intelText, style = MaterialTheme.typography.bodySmall, color = FrostCyan)
+
+                    if (noble.spouseNobleId == "PLAYER_HERO") {
+                        Button(
+                            onClick = { SoundManager.playUiClick(); onTalkToNoble(noble.id) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue, contentColor = WarmParchment),
+                            modifier = Modifier.testTag("talk_noble_${noble.id}")
                         ) {
-                            item {
-                                Button(
-                                    onClick = { SoundManager.playUiClick(); onTalkToNoble(noble.id) },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner, contentColor = PaleGold),
-                                    modifier = Modifier.testTag("propose_marriage_${noble.id}")
-                                ) {
-                                    Text("Arrange Match", style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                        if (campaign.clan.allegianceType == AllegianceType.RULER &&
-                            !noble.isRuler &&
-                            noble.factionId != campaign.clan.allegianceFactionId
-                        ) {
-                            item {
-                                Button(
-                                    onClick = { SoundManager.playUiClick(); onPersuadeDefection(noble.id) },
-                                    enabled = noble.favorWithPlayer >= 12 && campaign.playerGold >= 2200 && campaign.clan.influence >= 25,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald, contentColor = WarmParchment)
-                                ) {
-                                    Text("Recruit Warchief", style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
+                            Text("Speak With Spouse", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

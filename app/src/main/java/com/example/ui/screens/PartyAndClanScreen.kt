@@ -27,6 +27,7 @@ import com.example.audio.SoundManager
 import com.example.data.WorldCatalog
 import com.example.engine.CampaignEngine
 import com.example.engine.DiplomacyEngine
+import com.example.engine.EconomyEngine
 import com.example.model.*
 import com.example.ui.components.HeraldicBannerIcon
 import com.example.ui.components.ResourcePill
@@ -46,7 +47,6 @@ fun PartyAndClanScreen(
     onInvestFocus: (BannerSkill) -> Unit,
     onUnlockPerk: (String) -> Unit,
     onAssignClanRole: (ClanRole, String) -> Unit,
-    onSpendIntimateTime: () -> Unit,
     onRecallCaravan: (String) -> Unit,
     onEquipOwnedGear: (String) -> Unit,
     onClaimQuest: (String) -> Unit,
@@ -71,7 +71,18 @@ fun PartyAndClanScreen(
     onTogglePolicy: (KingdomPolicy) -> Unit,
     onAssembleArmy: () -> Unit,
     onOpenBannerCustomizer: () -> Unit = {},
-    onTalkToNoble: (String) -> Unit = {}
+    onTalkToNoble: (String) -> Unit = {},
+    onEstablishClan: () -> Unit = {},
+    onGrantFiefToCompanion: (String, String) -> Unit = { _, _ -> },
+    onExecuteNegotiationDeal: (String, com.example.engine.NegotiationDeal) -> Unit = { _, _ -> },
+    onTalkToCompanion: (String) -> Unit = {},
+    onTransferClanTreasury: (Boolean, Int) -> Unit = { _, _ -> },
+    onManageKingdomTreasury: (Boolean, Int) -> Unit = { _, _ -> },
+    onContributeToFactionTreasury: (String, Int) -> Unit = { _, _ -> },
+    onSetKingdomTaxRate: (Int) -> Unit = {},
+    onAllocateTreasuryStipend: (String, Int) -> Unit = { _, _ -> },
+    onHireDiplomat: (String) -> Unit = {},
+    onIssueStrategicOrder: (StrategicOrderType, String?, Float?, Float?) -> Unit = { _, _, _, _ -> }
 ) {
     BackHandler {
         SoundManager.playUiClick()
@@ -88,7 +99,7 @@ fun PartyAndClanScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(ForgedIron)
-                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             ) {
                 Row(
                     modifier = Modifier
@@ -147,7 +158,7 @@ fun PartyAndClanScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .windowInsetsPadding(WindowInsets.navigationBars)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
         ) {
             when (selectedTab) {
                 0 -> PartyRosterTab(
@@ -174,9 +185,13 @@ fun PartyAndClanScreen(
                     onDispatchCommander = onDispatchCommander,
                     onRecallCommander = onRecallCommander,
                     onAssignClanRole = onAssignClanRole,
-                    onSpendIntimateTime = onSpendIntimateTime,
                     onRecallCaravan = onRecallCaravan,
-                    onOpenBannerCustomizer = onOpenBannerCustomizer
+                    onOpenBannerCustomizer = onOpenBannerCustomizer,
+                    onEstablishClan = onEstablishClan,
+                    onGrantFiefToCompanion = onGrantFiefToCompanion,
+                    onTalkToCompanion = onTalkToCompanion,
+                    onTransferClanTreasury = onTransferClanTreasury,
+                    onAllocateTreasuryStipend = onAllocateTreasuryStipend
                 )
                 4 -> NoblesDirectoryTab(
                     campaign = campaign,
@@ -196,7 +211,14 @@ fun PartyAndClanScreen(
                     onProposeTreaty = onProposeTreaty,
                     onRecruitNoble = onRecruitNoble,
                     onTogglePolicy = onTogglePolicy,
-                    onAssembleArmy = onAssembleArmy
+                    onAssembleArmy = onAssembleArmy,
+                    onExecuteNegotiationDeal = onExecuteNegotiationDeal,
+                    onManageKingdomTreasury = onManageKingdomTreasury,
+                    onContributeToFactionTreasury = onContributeToFactionTreasury,
+                    onSetKingdomTaxRate = onSetKingdomTaxRate,
+                    onAllocateTreasuryStipend = onAllocateTreasuryStipend,
+                    onHireDiplomat = onHireDiplomat,
+                    onIssueStrategicOrder = onIssueStrategicOrder
                 )
             }
         }
@@ -361,12 +383,17 @@ private fun ClanAndFiefsTab(
     onDispatchCommander: (String) -> Unit,
     onRecallCommander: (String) -> Unit,
     onAssignClanRole: (ClanRole, String) -> Unit,
-    onSpendIntimateTime: () -> Unit,
     onRecallCaravan: (String) -> Unit,
-    onOpenBannerCustomizer: () -> Unit
+    onOpenBannerCustomizer: () -> Unit,
+    onEstablishClan: () -> Unit,
+    onGrantFiefToCompanion: (String, String) -> Unit,
+    onTalkToCompanion: (String) -> Unit,
+    onTransferClanTreasury: (Boolean, Int) -> Unit,
+    onAllocateTreasuryStipend: (String, Int) -> Unit
 ) {
     val nextRenown = CampaignEngine.renownForNextClanTier(campaign.clan.tier)
     val ownedFiefs = campaign.settlements.filter { it.ownedByPlayer }
+    val myFac = campaign.factions.firstOrNull { it.id == campaign.clan.allegianceFactionId }
 
     LazyColumn(
         contentPadding = PaddingValues(14.dp),
@@ -383,9 +410,13 @@ private fun ClanAndFiefsTab(
                         size = 40.dp
                     )
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("${campaign.clan.clanName} — Tier ${campaign.clan.tier}", style = MaterialTheme.typography.titleLarge, color = PaleGold)
                         Text(
-                            "Rank: ${CampaignEngine.vassalRankTitle(campaign.clan.vassalMerit)} (${campaign.clan.vassalMerit} Merit)",
+                            "${campaign.clan.clanName} — Tier ${campaign.clan.tier}" + if (!campaign.clan.clanFounded) " (Unfounded)" else "",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = PaleGold
+                        )
+                        Text(
+                            "Rank: ${CampaignEngine.vassalRankTitle(campaign.clan.vassalMerit)} (${campaign.clan.vassalMerit} Merit) • Vassal Houses: ${campaign.clan.vassalClansCreated}",
                             style = MaterialTheme.typography.labelMedium,
                             color = FrostCyan
                         )
@@ -411,20 +442,104 @@ private fun ClanAndFiefsTab(
                     style = MaterialTheme.typography.labelMedium,
                     color = BurnishedGold
                 )
+                if (!campaign.clan.clanFounded) {
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = { SoundManager.playVictoryFanfare(); onEstablishClan() },
+                        colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
+                        modifier = Modifier.fillMaxWidth().testTag("clan_establish_button")
+                    ) {
+                        Text("Establish Clan Banner (Tier 1)", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        item {
+            WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
+                Text("CLAN & REALM TREASURIES", style = MaterialTheme.typography.titleMedium, color = PaleGold)
+                Spacer(Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("Personal Purse", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
+                        Text("${campaign.playerGold}g", style = MaterialTheme.typography.titleSmall, color = WarmParchment, fontWeight = FontWeight.Bold)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Clan Treasury", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
+                        Text("${campaign.clan.clanTreasury}g", style = MaterialTheme.typography.titleSmall, color = BurnishedGold, fontWeight = FontWeight.Bold)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(myFac?.name?.split(" ")?.first() ?: "Realm Coffers", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
+                        Text(
+                            if (myFac != null) "${myFac.treasury}g" else "None",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = FrostCyan,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "20% of fief tax flows into Clan Treasury automatically. Dispatched Clan Commanders draw from it to recruit & upgrade troops.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AgedScroll
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = { onTransferClanTreasury(true, 250) },
+                        enabled = campaign.playerGold >= 250,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                        modifier = Modifier.weight(1f).testTag("clan_deposit_250")
+                    ) { Text("+250g Clan", style = MaterialTheme.typography.labelSmall, color = ForestEmerald) }
+                    OutlinedButton(
+                        onClick = { onTransferClanTreasury(true, 1000) },
+                        enabled = campaign.playerGold >= 1000,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                        modifier = Modifier.weight(1f).testTag("clan_deposit_1000")
+                    ) { Text("+1,000g Clan", style = MaterialTheme.typography.labelSmall, color = ForestEmerald) }
+                    OutlinedButton(
+                        onClick = { onTransferClanTreasury(false, 250) },
+                        enabled = campaign.clan.clanTreasury >= 250,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                        modifier = Modifier.weight(1f).testTag("clan_withdraw_250")
+                    ) { Text("Draw 250g", style = MaterialTheme.typography.labelSmall, color = BurnishedGold) }
+                }
+                val activeCommanders = campaign.dispatchedCommanders.values.mapNotNull { pid ->
+                    campaign.worldParties.firstOrNull { it.id == pid && it.defeatedUntilDay <= campaign.day }
+                }
+                if (activeCommanders.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    activeCommanders.forEach { cmdParty ->
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                "${cmdParty.name} (${cmdParty.totalHealthy} men)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WarmParchment
+                            )
+                            TextButton(
+                                onClick = { onAllocateTreasuryStipend(cmdParty.id, 400) },
+                                enabled = campaign.clan.clanTreasury >= 400
+                            ) {
+                                Text("Fund +400g Army", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
+                            }
+                        }
+                    }
+                }
             }
         }
 
         clanRolesAndFamilySection(
             campaign = campaign,
-            onAssignClanRole = onAssignClanRole,
-            onSpendIntimateTime = onSpendIntimateTime
+            onAssignClanRole = onAssignClanRole
         )
 
         npcCommandersSection(
             campaign = campaign,
             onAssignCaptain = onAssignCaptain,
             onDispatchCommander = onDispatchCommander,
-            onRecallCommander = onRecallCommander
+            onRecallCommander = onRecallCommander,
+            onTalkToCompanion = onTalkToCompanion
         )
 
         item {
@@ -503,10 +618,52 @@ private fun ClanAndFiefsTab(
                 }
             }
         } else {
+            val canGrantFief = campaign.clan.allegianceType == AllegianceType.RULER && campaign.clan.companionIds.isNotEmpty()
             items(ownedFiefs, key = { it.id }) { fief ->
+                val taxInfo = EconomyEngine.calculateSettlementTaxBreakdown(campaign, fief)
                 WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("${fief.name} (${fief.type.label})", style = MaterialTheme.typography.titleMedium, color = PaleGold)
-                    Text("Prosperity: ${fief.prosperity}  •  Garrison: ${fief.garrison.sumOf { it.healthyCount }}", color = AgedScroll)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("${fief.name} (${fief.type.label})", style = MaterialTheme.typography.titleMedium, color = PaleGold)
+                        Text(
+                            "${if (taxInfo.netDailyIncome >= 0) "+" else ""}${taxInfo.netDailyIncome}g/d",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (taxInfo.netDailyIncome >= 0) ForestEmerald else CrimsonBanner,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        "Prosperity: ${fief.prosperity}  •  Loyalty: ${fief.loyalty}%  •  Security: ${fief.security}%  •  Garrison: ${fief.garrison.sumOf { it.healthyCount }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AgedScroll
+                    )
+                    Text(
+                        "Tax ${taxInfo.propertyTax}g + Tariffs ${taxInfo.tradeTariffs}g + Villages ${taxInfo.villageDues}g = ${taxInfo.grossBeforeUpkeep}g gross  •  Upkeep -${taxInfo.garrisonUpkeep}g" +
+                            if (taxInfo.inefficiencyCutPct > 0) "  •  Inefficiency -${taxInfo.inefficiencyCutPct}%" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (taxInfo.raidedVillageCount > 0 || taxInfo.isUnderSiege) CrimsonBanner else FrostCyan
+                    )
+                    if (canGrantFief && fief.type != SettlementType.VILLAGE) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("Elevate Companion to Vassal Warchief (+30 Renown, +25 Inf):", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
+                        Spacer(Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            campaign.clan.companionIds.take(3).forEach { cid ->
+                                val comp = WorldCatalog.findCommander(campaign, cid) ?: return@forEach
+                                OutlinedButton(
+                                    onClick = { SoundManager.playVictoryFanfare(); onGrantFiefToCompanion(fief.id, cid) },
+                                    enabled = campaign.playerGold >= 500,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.testTag("grant_fief_${fief.id}_$cid")
+                                ) {
+                                    Text("Grant to ${comp.name.split(" ").first()} (500g)", style = MaterialTheme.typography.labelSmall, color = BurnishedGold)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

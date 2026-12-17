@@ -43,7 +43,8 @@ fun BannerlordCreationScreen(
         colorHex: Long,
         stageIds: List<String>,
         age: Int,
-        isFemale: Boolean
+        isFemale: Boolean,
+        skipTutorial: Boolean
     ) -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -52,6 +53,7 @@ fun BannerlordCreationScreen(
     var heroName by remember { mutableStateOf("Alden") }
     var isFemale by remember { mutableStateOf(false) }
     var startingAge by remember { mutableFloatStateOf(22f) }
+    var skipTutorial by remember { mutableStateOf(false) }
     var selectedCulture by remember { mutableStateOf(CultureId.VLANDIR) }
     var selectedBackground by remember { mutableStateOf(HeroBackground.NOBLE_SQUIRE) }
     var selectedSigil by remember { mutableStateOf(BannerSigil.CROWN) }
@@ -99,7 +101,7 @@ fun BannerlordCreationScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(ForgedIron)
-                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             ) {
                 Row(
                     modifier = Modifier
@@ -117,7 +119,7 @@ fun BannerlordCreationScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = WarmParchment)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("BANNERLORD CHARACTER FORGE", style = MaterialTheme.typography.titleLarge, color = PaleGold)
+                        Text("GAME CHARACTER FORGE", style = MaterialTheme.typography.titleLarge, color = PaleGold)
                         Text(
                             when (step) {
                                 0 -> "Step 1 of 3 — Identity, Age & Heraldry"
@@ -142,8 +144,8 @@ fun BannerlordCreationScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(ForgedIron)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (step > 0) {
@@ -173,7 +175,8 @@ fun BannerlordCreationScreen(
                                 selectedColor,
                                 chosenStageIds,
                                 startingAge.roundToInt(),
-                                isFemale
+                                isFemale,
+                                skipTutorial
                             )
                         }
                     },
@@ -241,6 +244,29 @@ fun BannerlordCreationScreen(
                             steps = 21,
                             colors = SliderDefaults.colors(thumbColor = BurnishedGold, activeTrackColor = BurnishedGold)
                         )
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Skip Prologue Tutorial", style = MaterialTheme.typography.labelLarge, color = PaleGold)
+                                Text(
+                                    "Jump straight into hunting Radagos (+150g & +15 Fame) instead of training drills.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = AgedScroll
+                                )
+                            }
+                            Switch(
+                                checked = skipTutorial,
+                                onCheckedChange = {
+                                    SoundManager.playUiClick()
+                                    skipTutorial = it
+                                },
+                                modifier = Modifier.testTag("skip_tutorial_toggle")
+                            )
+                        }
                     }
 
                     WarPanelCard(modifier = Modifier.fillMaxWidth()) {
@@ -256,20 +282,27 @@ fun BannerlordCreationScreen(
                             }
                         }
                         Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             bannerPalette.forEach { hex ->
                                 val active = hex == selectedColor
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(48.dp)
                                         .clip(CircleShape)
-                                        .background(Color(hex))
-                                        .border(if (active) 3.dp else 1.dp, if (active) PaleGold else IronBorder, CircleShape)
                                         .clickable {
                                             SoundManager.playUiClick()
                                             selectedColor = hex
-                                        }
-                                )
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(hex))
+                                            .border(if (active) 3.dp else 1.dp, if (active) PaleGold else IronBorder, CircleShape)
+                                    )
+                                }
                             }
                         }
                     }

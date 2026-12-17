@@ -108,6 +108,7 @@ object CalradiaNavGraph {
         RoadNode("n_varcheg", 1040f, 255f),
         RoadNode("n_omor", 1390f, 290f),
         RoadNode("n_balgard", 1745f, 255f),
+        RoadNode("n_varnovapol", 2015f, 375f),
         RoadNode("n_sibir", 2135f, 240f),
         RoadNode("n_tyal", 2445f, 305f),
         // Battania
@@ -151,6 +152,7 @@ object CalradiaNavGraph {
         RoadNode("n_br_east_s", 2905f, 1425f),
         // Aserai
         RoadNode("n_quyazz", 1145f, 1815f),
+        RoadNode("n_qasira", 1360f, 1930f),
         RoadNode("n_sanala", 1695f, 1825f),
         RoadNode("n_askar", 1885f, 2060f),
         RoadNode("n_hubyar", 2295f, 1945f),
@@ -186,7 +188,10 @@ object CalradiaNavGraph {
         RoadEdge("n_omor", "n_balgard"),
         RoadEdge("n_omor", "n_epicrotea"),
         RoadEdge("n_balgard", "n_sibir"),
+        RoadEdge("n_balgard", "n_varnovapol"),
         RoadEdge("n_balgard", "n_diathma"),
+        RoadEdge("n_varnovapol", "n_sibir"),
+        RoadEdge("n_varnovapol", "n_diathma"),
         RoadEdge("n_sibir", "n_tyal"),
         RoadEdge("n_sibir", "n_marathea"),
         RoadEdge("n_tyal", "n_baltakhand"),
@@ -256,8 +261,11 @@ object CalradiaNavGraph {
         RoadEdge("n_br_east_n", "n_br_east_s", isBridge = true),
         // Aserai desert & coastal roads
         RoadEdge("n_br_quyaz_s", "n_quyazz"),
+        RoadEdge("n_quyazz", "n_qasira"),
         RoadEdge("n_quyazz", "n_sanala"),
         RoadEdge("n_quyazz", "n_askar"),
+        RoadEdge("n_qasira", "n_sanala"),
+        RoadEdge("n_qasira", "n_askar"),
         RoadEdge("n_sanala", "n_askar"),
         RoadEdge("n_sanala", "n_iyakis"),
         RoadEdge("n_askar", "n_hubyar"),
@@ -267,70 +275,208 @@ object CalradiaNavGraph {
         RoadEdge("n_husnfulq", "n_br_east_s")
     )
 
-    private val adjacency: Map<String, List<Pair<String, Float>>> by lazy {
-        val map = mutableMapOf<String, MutableList<Pair<String, Float>>>()
-        roadNodes.forEach { map[it.id] = mutableListOf() }
-        roadEdges.forEach { edge ->
-            val a = nodeMap[edge.a] ?: return@forEach
-            val b = nodeMap[edge.b] ?: return@forEach
-            val dist = hypot(a.x - b.x, a.y - b.y) * (if (edge.isBridge) 1.05f else 1.0f)
-            map[a.id]?.add(b.id to dist)
-            map[b.id]?.add(a.id to dist)
-        }
-        map
+    private val mainPolyX = FloatArray(mainContinentPoly.size) { mainContinentPoly[it].first }
+    private val mainPolyY = FloatArray(mainContinentPoly.size) { mainContinentPoly[it].second }
+    private val mainMinX = mainPolyX.min()
+    private val mainMaxX = mainPolyX.max()
+    private val mainMinY = mainPolyY.min()
+    private val mainMaxY = mainPolyY.max()
+
+    private val aseraiPolyX = FloatArray(aseraiContinentPoly.size) { aseraiContinentPoly[it].first }
+    private val aseraiPolyY = FloatArray(aseraiContinentPoly.size) { aseraiContinentPoly[it].second }
+    private val aseraiMinX = aseraiPolyX.min()
+    private val aseraiMaxX = aseraiPolyX.max()
+    private val aseraiMinY = aseraiPolyY.min()
+    private val aseraiMaxY = aseraiPolyY.max()
+
+    private class CachedEdge(
+        val x1: Float, val y1: Float,
+        val vx: Float, val vy: Float, val invLenSq: Float,
+        val minX: Float, val maxX: Float, val minY: Float, val maxY: Float,
+        val halfWidthSq: Float
+    )
+
+    private val cachedBridgeBounds: Array<CachedEdge> = Array(bridges.size) { i ->
+        val b = bridges[i]
+        val vx = b.x2 - b.x1
+        val vy = b.y2 - b.y1
+        val lenSq = vx * vx + vy * vy
+        CachedEdge(
+            b.x1, b.y1, vx, vy, if (lenSq > 1e-3f) 1f / lenSq else 0f,
+            min(b.x1, b.x2) - b.halfWidth, max(b.x1, b.x2) + b.halfWidth,
+            min(b.y1, b.y2) - b.halfWidth, max(b.y1, b.y2) + b.halfWidth,
+            b.halfWidth * b.halfWidth
+        )
     }
 
-    private fun pointInPolygon(x: Float, y: Float, poly: List<Pair<Float, Float>>): Boolean {
+    private val cachedRoadEdges: Array<CachedEdge> by lazy {
+        roadEdges.mapNotNull { edge ->
+            val a = nodeMap[edge.a] ?: return@mapNotNull null
+            val b = nodeMap[edge.b] ?: return@mapNotNull null
+            val vx = b.x - a.x
+            val vy = b.y - a.y
+            val lenSq = vx * vx + vy * vy
+            CachedEdge(
+                a.x, a.y, vx, vy, if (lenSq > 1e-3f) 1f / lenSq else 0f,
+                min(a.x, b.x), max(a.x, b.x),
+                min(a.y, b.y), max(a.y, b.y),
+                0f
+            )
+        }.toTypedArray()
+    }
+
+    private val nodeIndexById: Map<String, Int> by lazy {
+        HashMap<String, Int>(roadNodes.size).apply {
+            roadNodes.forEachIndexed { idx, node -> put(node.id, idx) }
+        }
+    }
+
+    private val nodeX = FloatArray(roadNodes.size) { roadNodes[it].x }
+    private val nodeY = FloatArray(roadNodes.size) { roadNodes[it].y }
+
+    private val nextHopMatrix: Array<IntArray> by lazy {
+        val n = roadNodes.size
+        val dist = Array(n) { FloatArray(n) { Float.MAX_VALUE } }
+        val next = Array(n) { IntArray(n) { -1 } }
+        for (i in 0 until n) {
+            dist[i][i] = 0f
+            next[i][i] = i
+        }
+        for (edge in roadEdges) {
+            val u = nodeIndexById[edge.a] ?: continue
+            val v = nodeIndexById[edge.b] ?: continue
+            val w = hypot(nodeX[u] - nodeX[v], nodeY[u] - nodeY[v]) * (if (edge.isBridge) 1.05f else 1.0f)
+            if (w < dist[u][v]) {
+                dist[u][v] = w
+                next[u][v] = v
+            }
+            if (w < dist[v][u]) {
+                dist[v][u] = w
+                next[v][u] = u
+            }
+        }
+        for (k in 0 until n) {
+            val distK = dist[k]
+            for (i in 0 until n) {
+                val dik = dist[i][k]
+                if (dik == Float.MAX_VALUE) continue
+                val distI = dist[i]
+                val nextI = next[i]
+                val nextIk = nextI[k]
+                for (j in 0 until n) {
+                    val dkj = distK[j]
+                    if (dkj == Float.MAX_VALUE) continue
+                    val cand = dik + dkj
+                    if (cand < distI[j]) {
+                        distI[j] = cand
+                        nextI[j] = nextIk
+                    }
+                }
+            }
+        }
+        next
+    }
+
+    private fun findBestEndpointNodeIdx(px: Float, py: Float): Int {
+        var bestWalkIdx = -1
+        var bestWalkD2 = Float.MAX_VALUE
+        var bestAnyIdx = 0
+        var bestAnyD2 = Float.MAX_VALUE
+        for (i in roadNodes.indices) {
+            val dx = nodeX[i] - px
+            val dy = nodeY[i] - py
+            val d2 = dx * dx + dy * dy
+            if (d2 < bestAnyD2) {
+                bestAnyD2 = d2
+                bestAnyIdx = i
+            }
+            if (d2 < bestWalkD2 && isSegmentWalkable(px, py, nodeX[i], nodeY[i])) {
+                bestWalkD2 = d2
+                bestWalkIdx = i
+            }
+        }
+        return if (bestWalkIdx >= 0) bestWalkIdx else bestAnyIdx
+    }
+
+    private fun pointInPolygon(x: Float, y: Float, px: FloatArray, py: FloatArray): Boolean {
         var inside = false
-        var j = poly.lastIndex
-        for (i in poly.indices) {
-            val xi = poly[i].first
-            val yi = poly[i].second
-            val xj = poly[j].first
-            val yj = poly[j].second
-            val intersect = ((yi > y) != (yj > y)) &&
-                (x < (xj - xi) * (y - yi) / ((yj - yi).let { if (abs(it) < 1e-4f) 1e-4f else it }) + xi)
-            if (intersect) inside = !inside
+        val n = px.size
+        var j = n - 1
+        for (i in 0 until n) {
+            val xi = px[i]
+            val yi = py[i]
+            val xj = px[j]
+            val yj = py[j]
+            if ((yi > y) != (yj > y)) {
+                val denom = yj - yi
+                val safeDenom = if (abs(denom) < 1e-4f) 1e-4f else denom
+                if (x < (xj - xi) * (y - yi) / safeDenom + xi) {
+                    inside = !inside
+                }
+            }
             j = i
         }
         return inside
     }
 
-    private fun distToSegment(px: Float, py: Float, x1: Float, y1: Float, x2: Float, y2: Float): Float {
-        val vx = x2 - x1
-        val vy = y2 - y1
-        val lenSq = vx * vx + vy * vy
-        if (lenSq <= 1e-3f) return hypot(px - x1, py - y1)
-        val t = (((px - x1) * vx + (py - y1) * vy) / lenSq).coerceIn(0f, 1f)
-        return hypot(px - (x1 + t * vx), py - (y1 + t * vy))
+    private fun distToEdgeSq(px: Float, py: Float, e: CachedEdge): Float {
+        if (e.invLenSq == 0f) {
+            val dx = px - e.x1
+            val dy = py - e.y1
+            return dx * dx + dy * dy
+        }
+        val t = (((px - e.x1) * e.vx + (py - e.y1) * e.vy) * e.invLenSq).coerceIn(0f, 1f)
+        val dx = px - (e.x1 + t * e.vx)
+        val dy = py - (e.y1 + t * e.vy)
+        return dx * dx + dy * dy
     }
 
-    fun isPointOnBridge(x: Float, y: Float): Boolean =
-        bridges.any { b -> distToSegment(x, y, b.x1, b.y1, b.x2, b.y2) <= b.halfWidth }
-
-    fun isPointNearRoad(x: Float, y: Float, maxDist: Float = 28f): Boolean =
-        roadEdges.any { edge ->
-            val a = nodeMap[edge.a] ?: return@any false
-            val b = nodeMap[edge.b] ?: return@any false
-            distToSegment(x, y, a.x, a.y, b.x, b.y) <= maxDist
+    fun isPointOnBridge(x: Float, y: Float): Boolean {
+        for (b in cachedBridgeBounds) {
+            if (x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY) {
+                if (distToEdgeSq(x, y, b) <= b.halfWidthSq) return true
+            }
         }
+        return false
+    }
+
+    fun isPointNearRoad(x: Float, y: Float, maxDist: Float = 28f): Boolean {
+        val maxSq = maxDist * maxDist
+        for (e in cachedRoadEdges) {
+            if (x >= e.minX - maxDist && x <= e.maxX + maxDist &&
+                y >= e.minY - maxDist && y <= e.maxY + maxDist
+            ) {
+                if (distToEdgeSq(x, y, e) <= maxSq) return true
+            }
+        }
+        return false
+    }
 
     private fun isInInlandLake(x: Float, y: Float): Boolean {
         // Battanian Loch oval center (1140, 685), rx ~58, ry ~46
-        val dxLoch = (x - 1140f) / 56f
-        val dyLoch = (y - 685f) / 44f
-        if (dxLoch * dxLoch + dyLoch * dyLoch <= 1f) return true
+        if (x in 1084f..1196f && y in 641f..729f) {
+            val dxLoch = (x - 1140f) / 56f
+            val dyLoch = (y - 685f) / 44f
+            if (dxLoch * dxLoch + dyLoch * dyLoch <= 1f) return true
+        }
 
         // Khuzait Steppe Salt Lake center (2997, 845), rx ~74, ry ~52
-        val dxSalt = (x - 2997f) / 72f
-        val dySalt = (y - 845f) / 50f
-        return dxSalt * dxSalt + dySalt * dySalt <= 1f
+        if (x in 2925f..3069f && y in 795f..895f) {
+            val dxSalt = (x - 2997f) / 72f
+            val dySalt = (y - 845f) / 50f
+            return dxSalt * dxSalt + dySalt * dySalt <= 1f
+        }
+        return false
     }
 
     fun isWalkableLand(x: Float, y: Float): Boolean {
         if (isPointOnBridge(x, y)) return true
         if (isInInlandLake(x, y)) return false
-        return pointInPolygon(x, y, mainContinentPoly) || pointInPolygon(x, y, aseraiContinentPoly)
+        if (x in mainMinX..mainMaxX && y in mainMinY..mainMaxY &&
+            pointInPolygon(x, y, mainPolyX, mainPolyY)
+        ) return true
+        return x in aseraiMinX..aseraiMaxX && y in aseraiMinY..aseraiMaxY &&
+            pointInPolygon(x, y, aseraiPolyX, aseraiPolyY)
     }
 
     fun isSegmentWalkable(x1: Float, y1: Float, x2: Float, y2: Float): Boolean {
@@ -376,71 +522,44 @@ object CalradiaNavGraph {
     }
 
     /**
-     * Computes a land-and-bridge waypoint route using the Calradia road network (Dijkstra)
+     * Computes a land-and-bridge waypoint route using precomputed all-pairs shortest road paths
      * whenever the direct line would cross open water or is a long overland march.
      */
     fun findLandRoute(fromX: Float, fromY: Float, rawToX: Float, rawToY: Float): List<MapWaypoint> {
         val (toX, toY) = clampToNearestLand(rawToX, rawToY)
-        val directDist = hypot(toX - fromX, toY - fromY)
-        if (directDist <= 240f && isSegmentWalkable(fromX, fromY, toX, toY)) {
+        val directDx = toX - fromX
+        val directDy = toY - fromY
+        if (directDx * directDx + directDy * directDy <= 240f * 240f && isSegmentWalkable(fromX, fromY, toX, toY)) {
+            return listOf(MapWaypoint(toX, toY))
+        }
+        if (roadNodes.isEmpty()) return listOf(MapWaypoint(toX, toY))
+
+        val startIdx = findBestEndpointNodeIdx(fromX, fromY)
+        val endIdx = findBestEndpointNodeIdx(toX, toY)
+
+        if (startIdx == endIdx && isSegmentWalkable(fromX, fromY, toX, toY)) {
             return listOf(MapWaypoint(toX, toY))
         }
 
-        val startNode = roadNodes
-            .filter { isSegmentWalkable(fromX, fromY, it.x, it.y) }
-            .minByOrNull { hypot(it.x - fromX, it.y - fromY) }
-            ?: roadNodes.minByOrNull { hypot(it.x - fromX, it.y - fromY) }
-            ?: return listOf(MapWaypoint(toX, toY))
-
-        val endNode = roadNodes
-            .filter { isSegmentWalkable(toX, toY, it.x, it.y) }
-            .minByOrNull { hypot(it.x - toX, it.y - toY) }
-            ?: roadNodes.minByOrNull { hypot(it.x - toX, it.y - toY) }
-            ?: return listOf(MapWaypoint(toX, toY))
-
-        if (startNode.id == endNode.id && isSegmentWalkable(fromX, fromY, toX, toY)) {
-            return listOf(MapWaypoint(toX, toY))
-        }
-
-        val dists = mutableMapOf<String, Float>().withDefault { Float.MAX_VALUE }
-        val prev = mutableMapOf<String, String?>()
-        val visited = mutableSetOf<String>()
-        val unvisited = roadNodes.map { it.id }.toMutableSet()
-        dists[startNode.id] = 0f
-
-        while (unvisited.isNotEmpty()) {
-            val u = unvisited.minByOrNull { dists.getValue(it) } ?: break
-            unvisited.remove(u)
-            if (u == endNode.id || dists.getValue(u) == Float.MAX_VALUE) break
-            visited.add(u)
-            val baseD = dists.getValue(u)
-            adjacency[u]?.forEach { (v, w) ->
-                if (v !in visited) {
-                    val cand = baseD + w
-                    if (cand < dists.getValue(v)) {
-                        dists[v] = cand
-                        prev[v] = u
-                    }
-                }
+        val hopTable = nextHopMatrix
+        val result = ArrayList<MapWaypoint>(10)
+        var curr = startIdx
+        var guard = 0
+        val maxHops = roadNodes.size
+        while (curr >= 0 && guard++ < maxHops) {
+            val nx = nodeX[curr]
+            val ny = nodeY[curr]
+            val dx = nx - fromX
+            val dy = ny - fromY
+            if (dx * dx + dy * dy > 484f) {
+                result.add(MapWaypoint(nx, ny))
             }
+            if (curr == endIdx) break
+            curr = hopTable[curr][endIdx]
         }
 
-        val pathIds = mutableListOf<String>()
-        var curr: String? = endNode.id
-        while (curr != null) {
-            pathIds.add(curr)
-            curr = prev[curr]
-        }
-        pathIds.reverse()
-
-        val result = mutableListOf<MapWaypoint>()
-        pathIds.forEach { id ->
-            val n = nodeMap[id] ?: return@forEach
-            if (hypot(n.x - fromX, n.y - fromY) > 22f) {
-                result.add(MapWaypoint(n.x, n.y))
-            }
-        }
-        if (result.isEmpty() || hypot(result.last().x - toX, result.last().y - toY) > 12f) {
+        val last = result.lastOrNull()
+        if (last == null || (last.x - toX) * (last.x - toX) + (last.y - toY) * (last.y - toY) > 144f) {
             result.add(MapWaypoint(toX, toY))
         }
         return result

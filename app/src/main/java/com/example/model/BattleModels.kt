@@ -97,6 +97,8 @@ data class BattleUnit(
     val attackCooldown: Float = 0f,
     val swingAnimTimer: Float = 0f,
     val hitFlashTimer: Float = 0f,
+    val hitRecoilTimer: Float = 0f,
+    val deathTimer: Float = 0f,
     val colorHex: Long,
     val alive: Boolean = true,
     val culture: CultureId? = null,
@@ -108,8 +110,14 @@ data class BattleUnit(
     val isCommanderLord: Boolean = false,
     val isRouting: Boolean = false,
     val escaped: Boolean = false,
+    val slainInBattle: Boolean = false,
     val secondaryColorHex: Long = 0xFFD7AF5AL,
-    val bannerSigil: BannerSigil? = null
+    val bannerSigil: BannerSigil? = null,
+    val isAlliedReinforcement: Boolean = false,
+    val isAntiCavalry: Boolean = false,
+    val throwingAmmo: Int = 0,
+    val isCrossbow: Boolean = false,
+    val isBraced: Boolean = false
 )
 
 data class BattleParticle(
@@ -144,7 +152,9 @@ data class BattleProjectile(
     val startY: Float = y,
     val zHeight: Float = 0f,
     val vz: Float = 0f,
-    val teamId: Int = if (isPlayerTeam) 0 else 1
+    val teamId: Int = if (isPlayerTeam) 0 else 1,
+    val isJavelin: Boolean = false,
+    val armorPierce: Float = 0f
 )
 
 data class BattleObstacle(
@@ -177,7 +187,9 @@ data class BattleBriefing(
     val enemyTroops: List<PartyTroopStack>,
     val enemyTotalPower: Int,
     val playerTotalPower: Int,
-    val canRetreat: Boolean = true
+    val canRetreat: Boolean = true,
+    val alliedTroops: List<PartyTroopStack> = emptyList(),
+    val alliedLordNames: List<String> = emptyList()
 )
 
 data class BattleResult(
@@ -200,6 +212,7 @@ data class BattleResult(
     val capturedLord: CapturedLord? = null,
     val heroFatalBlow: Boolean = false,
     val enemyCommanderEscaped: Boolean = false,
+    val enemyCommanderSlainInBattle: Boolean = false,
     val participatingRulerIds: List<String> = emptyList()
 )
 
@@ -222,6 +235,7 @@ data class BattleState(
     val selectedFormation: FormationSelection = FormationSelection.ALL,
     val joystickDx: Float = 0f,
     val joystickDy: Float = 0f,
+    val heroAimAngle: Float? = null,
     val heroBlocking: Boolean = false,
     val rallyCooldown: Float = 0f,
     val rallyActiveTimer: Float = 0f,
