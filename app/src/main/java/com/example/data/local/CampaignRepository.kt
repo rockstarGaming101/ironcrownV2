@@ -10,11 +10,15 @@ import kotlinx.coroutines.withContext
 
 class CampaignRepository(private val dao: CampaignSaveDao) {
 
-    private val moshi: Moshi = Moshi.Builder()
-        .addLast(KotlinJsonAdapterFactory())
-        .build()
+    private val moshi: Moshi by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        Moshi.Builder()
+            .addLast(KotlinJsonAdapterFactory())
+            .build()
+    }
 
-    private val adapter = moshi.adapter(CampaignState::class.java)
+    private val adapter by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        moshi.adapter(CampaignState::class.java)
+    }
 
     val savedCampaigns: Flow<List<CampaignSaveEntity>> = dao.observeAllSaves()
 

@@ -633,7 +633,7 @@ object QuestAndStoryEngine {
             state.settlements.map { s ->
                 if (s.id == q.giverSettlementId) {
                     s.copy(
-                        prosperity = s.prosperity + 15,
+                        prosperity = (s.prosperity + 15).coerceAtMost(9500),
                         loyalty = (s.loyalty + 4).coerceAtMost(100)
                     )
                 } else s

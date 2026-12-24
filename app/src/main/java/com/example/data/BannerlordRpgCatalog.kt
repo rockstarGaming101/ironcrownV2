@@ -9,7 +9,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "fam_retainers",
             stageIndex = 0,
-            title = "Baronial Retainers",
+            title = "Baronial retainers",
             description = "Raised among armored bannermen in a border keep.",
             attrBonuses = mapOf(BannerAttribute.VIGOR to 1, BannerAttribute.SOCIAL to 1),
             focusBonuses = mapOf(BannerSkill.ONE_HANDED to 1, BannerSkill.LEADERSHIP to 1),
@@ -19,7 +19,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "fam_merchants",
             stageIndex = 0,
-            title = "Urban Guild Merchants",
+            title = "Urban guild merchants",
             description = "Grew up tallying silver tariffs and spice caravans.",
             attrBonuses = mapOf(BannerAttribute.SOCIAL to 1, BannerAttribute.INTELLIGENCE to 1),
             focusBonuses = mapOf(BannerSkill.TRADE to 1, BannerSkill.CHARM to 1),
@@ -28,7 +28,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "fam_nomads",
             stageIndex = 0,
-            title = "Steppe Horse-Clans",
+            title = "Steppe horse-clans",
             description = "Born in the saddle beneath endless autumn skies.",
             attrBonuses = mapOf(BannerAttribute.CONTROL to 1, BannerAttribute.ENDURANCE to 1),
             focusBonuses = mapOf(BannerSkill.BOW to 1, BannerSkill.RIDING to 1),
@@ -37,7 +37,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "fam_scholars",
             stageIndex = 0,
-            title = "Healers & Siegecrafters",
+            title = "Healers & siegecrafters",
             description = "Trained in herbcraft, ballista torsion, and logistics.",
             attrBonuses = mapOf(BannerAttribute.INTELLIGENCE to 1, BannerAttribute.CUNNING to 1),
             focusBonuses = mapOf(BannerSkill.MEDICINE to 1, BannerSkill.ENGINEERING to 1),
@@ -48,7 +48,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "child_attention",
             stageIndex = 1,
-            title = "Led Childhood Games",
+            title = "Led childhood games",
             description = "Other youths naturally rallied behind your wooden banner.",
             attrBonuses = mapOf(BannerAttribute.SOCIAL to 1),
             focusBonuses = mapOf(BannerSkill.CHARM to 1, BannerSkill.LEADERSHIP to 1)
@@ -56,7 +56,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "child_brawn",
             stageIndex = 1,
-            title = "Prowess & Heavy Staves",
+            title = "Prowess & heavy staves",
             description = "Spent dawn hours sparring at the practice pell.",
             attrBonuses = mapOf(BannerAttribute.VIGOR to 1),
             focusBonuses = mapOf(BannerSkill.TWO_HANDED to 1, BannerSkill.ATHLETICS to 1)
@@ -64,7 +64,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "child_sharp_eye",
             stageIndex = 1,
-            title = "Tracked Forest Game",
+            title = "Tracked forest game",
             description = "Hunted stags and spotted tracks through mist.",
             attrBonuses = mapOf(BannerAttribute.CONTROL to 1),
             focusBonuses = mapOf(BannerSkill.BOW to 1, BannerSkill.SCOUTING to 1)
@@ -72,7 +72,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "child_cunning",
             stageIndex = 1,
-            title = "Studied Sieges & Ledgers",
+            title = "Studied sieges & ledgers",
             description = "Obsessed over fortress blueprints and supply tallies.",
             attrBonuses = mapOf(BannerAttribute.INTELLIGENCE to 1),
             focusBonuses = mapOf(BannerSkill.STEWARD to 1, BannerSkill.TACTICS to 1)
@@ -82,7 +82,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "youth_squire",
             stageIndex = 2,
-            title = "Squired for a Knightly Host",
+            title = "Squired for a knightly host",
             description = "Couched lances and polished warhorse barding on campaign.",
             attrBonuses = mapOf(BannerAttribute.ENDURANCE to 1),
             focusBonuses = mapOf(BannerSkill.POLEARM to 1, BannerSkill.RIDING to 1),
@@ -91,7 +91,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "youth_caravan",
             stageIndex = 2,
-            title = "Guarded Overland Caravans",
+            title = "Guarded overland caravans",
             description = "Outsmarted highwaymen along mountain passes.",
             attrBonuses = mapOf(BannerAttribute.CUNNING to 1),
             focusBonuses = mapOf(BannerSkill.CROSSBOW to 1, BannerSkill.ROGUERY to 1),
@@ -100,7 +100,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "youth_smith",
             stageIndex = 2,
-            title = "Worked a Garrison Forge",
+            title = "Worked a garrison forge",
             description = "Tempered spatha blades and hammered rivets until dusk.",
             attrBonuses = mapOf(BannerAttribute.VIGOR to 1),
             focusBonuses = mapOf(BannerSkill.SMITHING to 1, BannerSkill.ONE_HANDED to 1),
@@ -109,7 +109,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "youth_envoy",
             stageIndex = 2,
-            title = "Served as Heraldic Page",
+            title = "Served as heraldic page",
             description = "Learned courtly etiquette, royal law, and diplomacy.",
             attrBonuses = mapOf(BannerAttribute.SOCIAL to 1),
             focusBonuses = mapOf(BannerSkill.CHARM to 1, BannerSkill.TRADE to 1),
@@ -120,7 +120,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "adult_commander",
             stageIndex = 3,
-            title = "Defeated a Raider Band",
+            title = "Defeated a raider band",
             description = "Took command after ambushing looters threatening your kin.",
             attrBonuses = mapOf(BannerAttribute.CUNNING to 1),
             focusBonuses = mapOf(BannerSkill.TACTICS to 1, BannerSkill.LEADERSHIP to 1),
@@ -129,7 +129,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "adult_duelist",
             stageIndex = 3,
-            title = "Won a Local Arena Melee",
+            title = "Won a local arena melee",
             description = "Dropped three rivals with a heavy weapon and earned a purse.",
             attrBonuses = mapOf(BannerAttribute.VIGOR to 1),
             focusBonuses = mapOf(BannerSkill.ONE_HANDED to 1, BannerSkill.TWO_HANDED to 1),
@@ -139,7 +139,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "adult_outrider",
             stageIndex = 3,
-            title = "Rode as Border Scout",
+            title = "Rode as border scout",
             description = "Outpaced warparties across rivers and deserts.",
             attrBonuses = mapOf(BannerAttribute.ENDURANCE to 1),
             focusBonuses = mapOf(BannerSkill.SCOUTING to 1, BannerSkill.THROWING to 1),
@@ -148,7 +148,7 @@ object BannerlordRpgCatalog {
         CharacterOriginStage(
             id = "adult_sapper",
             stageIndex = 3,
-            title = "Tended Wounded & Breaches",
+            title = "Tended wounded & breaches",
             description = "Pulled iron bolts under siege fire and rebuilt palisades.",
             attrBonuses = mapOf(BannerAttribute.INTELLIGENCE to 1),
             focusBonuses = mapOf(BannerSkill.MEDICINE to 1, BannerSkill.ENGINEERING to 1)
@@ -223,7 +223,7 @@ object BannerlordRpgCatalog {
             ),
             "fac_north_empire" to Triple(
                 NoblePersonality.UPSTANDING,
-                "As Senator and Archon, I stood against tyranny when Arenicos died; only the Senate's ancient constitution can save Calradia from warlords.",
+                "As Senator and Archon, I stood against tyranny when Arenicos died; only the Senate's ancient constitution can save Calradia from warchiefs.",
                 "Preserve republican Senate law across the northern cities and rally patrician houses."
             ),
             "fac_west_empire" to Triple(
@@ -244,7 +244,7 @@ object BannerlordRpgCatalog {
             "fac_khuzaar" to Triple(
                 NoblePersonality.MARTIAL,
                 "From youth I rode across the eastern plains, uniting rival steppe hordes beneath the dragon standard.",
-                "Sweep over imperial cities and prove steppe horse-lords answer to none."
+                "Sweep over imperial cities and prove steppe horse-chiefs answer to none."
             ),
             "fac_asarai" to Triple(
                 NoblePersonality.UPSTANDING,
@@ -378,7 +378,7 @@ object BannerlordRpgCatalog {
                     cruelTrait = if (facIdx % 2 == 1) 2 else 0,
                     honorTrait = if (facIdx % 2 == 1) -1 else 1,
                     personality = l3Personality,
-                    personalStory = "I spent my youth riding vanguard patrols while older lords grew fat in keeps. Show me steel and war-spoils, not hollow etiquette.",
+                    personalStory = "I spent my youth riding vanguard patrols while older chiefs grew fat in keeps. Show me steel and war-spoils, not hollow etiquette.",
                     ambitionNote = "Win greater fiefs and command of the realm's forward host.",
                     treasuryGold = 2200,
                     lastSeenSettlementId = fiefC,

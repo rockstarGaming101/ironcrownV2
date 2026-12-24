@@ -59,6 +59,9 @@ object SmithingEngine {
     }
 
     fun buySmithingSupplies(state: CampaignState, material: SmithingMaterial, qty: Int): SmithOutcome {
+        if (qty <= 0) {
+            return SmithOutcome(state, "Quantity must be at least 1.", false)
+        }
         val cost = (material.baseValue * 1.15f).roundToInt() * qty
         if (state.playerGold < cost) {
             return SmithOutcome(state, "Need $cost Denars for $qty ${material.displayName}.", false)
@@ -438,6 +441,9 @@ object SmithingEngine {
     ): SmithOutcome {
         val order = state.smithing.ordersByTown[townId].orEmpty().firstOrNull { it.id == orderId }
             ?: return SmithOutcome(state, "Smithing order has expired.", false)
+        if (order.expiresDay <= state.day) {
+            return SmithOutcome(state, "Smithing order has expired.", false)
+        }
 
         val forgeRes = forgeWeapon(state, charId, order.weaponClass, partIds, customName = "Commission", sizeScale = 1.05f)
         if (!forgeRes.success || forgeRes.forgedItem == null) return forgeRes

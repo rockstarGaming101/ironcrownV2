@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -19,9 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.audio.SoundManager
@@ -58,7 +55,7 @@ fun InventoryAndCheatTab(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Default.MonetizationOn, contentDescription = null, tint = BurnishedGold, modifier = Modifier.size(30.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Warchest & Treasury", style = MaterialTheme.typography.titleLarge, color = PaleGold)
+                        Text("Warchest & treasury", style = MaterialTheme.typography.titleLarge, color = PaleGold)
                         Text(
                             "${campaign.playerGold} Denars  •  Food Supply: $foodStock ($foodDays days)",
                             style = MaterialTheme.typography.bodyMedium,
@@ -67,7 +64,7 @@ fun InventoryAndCheatTab(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("TREASURY CHEAT TOOLS", style = MaterialTheme.typography.labelMedium, color = AmberTorch)
+                Text("Treasury cheat tools", style = MaterialTheme.typography.labelMedium, color = AmberTorch)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
@@ -99,7 +96,7 @@ fun InventoryAndCheatTab(
         }
 
         item {
-            Text("CARRIED TRADE GOODS & PROVISIONS", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+            Text("Carried trade goods & provisions", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
         }
         if (cargoGoods.isEmpty()) {
             item {
@@ -117,7 +114,7 @@ fun InventoryAndCheatTab(
                                 if (good.isFood) {
                                     Surface(shape = RoundedCornerShape(4.dp), color = ForestEmerald.copy(alpha = 0.25f)) {
                                         Text(
-                                            "FOOD",
+                                            "Food",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = ForestEmerald,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -139,7 +136,7 @@ fun InventoryAndCheatTab(
 
         item {
             Spacer(Modifier.height(4.dp))
-            Text("PERSONAL ARMORY & MOUNTS", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
+            Text("Personal armory & mounts", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
         }
         items(campaign.ownedEquipmentIds.distinct(), key = { it }) { eqId ->
             val item = WorldCatalog.findEquipment(campaign, eqId) ?: return@items
@@ -244,7 +241,7 @@ fun KingdomsAndChronicleTab(
                 else -> CrimsonBanner
             }
             WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
-                Text("Royal Chancellery & Grand Statecraft", style = MaterialTheme.typography.titleLarge, color = PaleGold)
+                Text("Royal chancellery & grand statecraft", style = MaterialTheme.typography.titleLarge, color = PaleGold)
                 Text(
                     "${campaign.clan.allegianceType.label}  •  Inf: ${campaign.clan.influence}  •  Fame ${campaign.hero.fame} (+${DiplomacyEngine.fameMultiplier(campaign.hero.fame)}%)",
                     style = MaterialTheme.typography.bodyMedium,
@@ -256,7 +253,7 @@ fun KingdomsAndChronicleTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Diplomatic Credibility: $cred/100", style = MaterialTheme.typography.labelMedium, color = credColor, fontWeight = FontWeight.Bold)
+                    Text("Diplomatic credibility: $cred/100", style = MaterialTheme.typography.labelMedium, color = credColor, fontWeight = FontWeight.Bold)
                     Text(DiplomacyEngine.credibilityTitle(cred), style = MaterialTheme.typography.labelSmall, color = PaleGold)
                 }
                 Spacer(Modifier.height(4.dp))
@@ -276,7 +273,7 @@ fun KingdomsAndChronicleTab(
                                 .weight(1f)
                                 .testTag("found_kingdom_button")
                         ) {
-                            Text("Proclaim Kingdom", fontWeight = FontWeight.Bold)
+                            Text("Proclaim kingdom", fontWeight = FontWeight.Bold)
                         }
                     }
                     if (myFacId != null) {
@@ -288,7 +285,7 @@ fun KingdomsAndChronicleTab(
                                 .weight(1f)
                                 .testTag("assemble_army_button")
                         ) {
-                            Text("Call Royal Army (30 Inf)")
+                            Text("Call royal army (30 inf)")
                         }
                     }
                 }
@@ -347,7 +344,7 @@ fun KingdomsAndChronicleTab(
                         WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
-                                    "ACTIVE ROYAL ENVOYS RIDING (${campaign.activeEnvoys.size})",
+                                    "Active royal envoys riding (${campaign.activeEnvoys.size})",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = BurnishedGold
                                 )
@@ -377,7 +374,7 @@ fun KingdomsAndChronicleTab(
                                                 color = AgedScroll
                                             )
                                         }
-                                        Text("En Route", style = MaterialTheme.typography.labelSmall, color = FrostCyan, fontWeight = FontWeight.Bold)
+                                        Text("En route", style = MaterialTheme.typography.labelSmall, color = FrostCyan, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -397,14 +394,14 @@ fun KingdomsAndChronicleTab(
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Icon(Icons.Default.RecordVoiceOver, contentDescription = null, tint = BurnishedGold, modifier = Modifier.size(20.dp))
-                                        Text("ROYAL DIPLOMAT & CHANCELLERY COUNSEL", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+                                        Text("Royal diplomat & chancellery counsel", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
                                     }
                                     if (myFac.diplomatId != null) {
                                         TextButton(
                                             onClick = { SoundManager.playUiClick(); showChangeDiplomat = !showChangeDiplomat },
                                             modifier = Modifier.testTag("toggle_change_diplomat_button")
                                         ) {
-                                            Text(if (showChangeDiplomat) "Hide List" else "Replace", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
+                                            Text(if (showChangeDiplomat) "Hide list" else "Replace", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
                                         }
                                     }
                                 }
@@ -497,7 +494,7 @@ fun KingdomsAndChronicleTab(
                                                     Text(rec.rationale, style = MaterialTheme.typography.bodySmall, color = AgedScroll)
                                                     AcceptanceMeter(
                                                         percent = rec.acceptanceChancePct,
-                                                        label = "Projected Acceptance"
+                                                        label = "Projected acceptance"
                                                     )
                                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                         Button(
@@ -557,9 +554,9 @@ fun KingdomsAndChronicleTab(
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Icon(Icons.Default.Shield, contentDescription = null, tint = CrimsonBanner, modifier = Modifier.size(20.dp))
-                                        Text("WAR COUNCIL & CHIEF OF WAR (MARSHAL)", style = MaterialTheme.typography.labelLarge, color = PaleGold)
+                                        Text("War council & chief of war (marshal)", style = MaterialTheme.typography.labelLarge, color = PaleGold)
                                     }
-                                    Text("${daysToElection}d to Vote", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
+                                    Text("${daysToElection}d to vote", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
                                 }
                                 Text(
                                     "Chief of War: ${myFac.chiefOfWarName ?: "Vacant"}" +
@@ -583,7 +580,7 @@ fun KingdomsAndChronicleTab(
                                     }
                                 }
                                 if (isCommander) {
-                                    Text("Issue Realm Campaign Order (Lords & Vassals Obey):", style = MaterialTheme.typography.labelSmall, color = BurnishedGold)
+                                    Text("Issue realm campaign order (chiefs & vassals obey):", style = MaterialTheme.typography.labelSmall, color = BurnishedGold)
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         items(
                                             listOf(
@@ -660,7 +657,7 @@ fun KingdomsAndChronicleTab(
                                                 .minimumInteractiveComponentSize()
                                                 .testTag("follow_marshal_button")
                                         ) {
-                                            Text("Follow Me", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                            Text("Follow me", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                     if (myFac.strategicOrder != StrategicOrderType.NONE) {
@@ -668,12 +665,12 @@ fun KingdomsAndChronicleTab(
                                             onClick = { onIssueStrategicOrder(StrategicOrderType.NONE, null, null, null) },
                                             modifier = Modifier.fillMaxWidth().testTag("clear_strategic_order_button")
                                         ) {
-                                            Text("Stand Down / Release Lords to Frontier Patrols", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
+                                            Text("Stand down / release chiefs to frontier patrols", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
                                         }
                                     }
                                 } else {
                                     Text(
-                                        "Stand for Chief of War at the next biennial War Council (or earn high Prowess & Vassal Merit) to command allied lords in battle!",
+                                        "Stand for Chief of War at the next biennial War Council (or earn high Prowess & Vassal Merit) to command allied chiefs in battle!",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = AgedScroll
                                     )
@@ -693,7 +690,7 @@ fun KingdomsAndChronicleTab(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("KINGDOM & FACTION TREASURY", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
+                                    Text("Kingdom & faction treasury", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
                                     Text(
                                         "${myFac.treasury} Denars",
                                         style = MaterialTheme.typography.titleMedium,
@@ -736,7 +733,7 @@ fun KingdomsAndChronicleTab(
                                             Text("Draw 500g", style = MaterialTheme.typography.labelSmall, color = BurnishedGold)
                                         }
                                     }
-                                    Text("Crown Tax Levy Rate:", style = MaterialTheme.typography.labelSmall, color = PaleGold)
+                                    Text("Crown tax levy rate:", style = MaterialTheme.typography.labelSmall, color = PaleGold)
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         listOf(10, 15, 20, 25).forEach { pct ->
                                             FilterChip(
@@ -751,7 +748,7 @@ fun KingdomsAndChronicleTab(
                                         it.factionId == myFacId && it.type == WorldPartyType.LORD && it.defeatedUntilDay <= campaign.day
                                     }
                                     if (loyalWarbands.isNotEmpty()) {
-                                        Text("War Stipends (Expand Vassal Armies from Coffers):", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
+                                        Text("War stipends (expand vassal armies from coffers):", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
                                         loyalWarbands.take(4).forEach { lordParty ->
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -769,14 +766,14 @@ fun KingdomsAndChronicleTab(
                                                     enabled = myFac.treasury >= 450,
                                                     modifier = Modifier.testTag("kingdom_stipend_${lordParty.id}")
                                                 ) {
-                                                    Text("Grant 450g Stipend", style = MaterialTheme.typography.labelSmall, color = BurnishedGold)
+                                                    Text("Grant 450g stipend", style = MaterialTheme.typography.labelSmall, color = BurnishedGold)
                                                 }
                                             }
                                         }
                                     }
                                 } else {
                                     val myContrib = myFac.patronContributions[campaign.clan.clanName]
-                                        ?: myFac.patronContributions["PLAYER"]
+                                        ?: myFac.patronContributions["Player"]
                                         ?: 0
                                     Text(
                                         "Your Patron Contributions: ${myContrib}g  •  Only Sovereign ${myFac.rulerName} may draw from royal coffers.",
@@ -803,7 +800,7 @@ fun KingdomsAndChronicleTab(
 
                 // CHANCELLERY OVERVIEW + QUICK-DEAL OPPORTUNITIES
                 item {
-                    Text("QUICK DIPLOMATIC OPPORTUNITIES", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+                    Text("Quick diplomatic opportunities", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
                 }
                 if (myFacId == null || !isRuler) {
                     item {
@@ -840,7 +837,7 @@ fun KingdomsAndChronicleTab(
                                     Text("${opp.evaluation.acceptanceChancePercent}% Odds", style = MaterialTheme.typography.labelMedium, color = ForestEmerald, fontWeight = FontWeight.Bold)
                                 }
                                 Text(opp.subtitle, style = MaterialTheme.typography.bodySmall, color = AgedScroll)
-                                AcceptanceMeter(percent = opp.evaluation.acceptanceChancePercent, label = "Deal Acceptance Meter")
+                                AcceptanceMeter(percent = opp.evaluation.acceptanceChancePercent, label = "Deal acceptance meter")
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         onClick = {
@@ -850,7 +847,7 @@ fun KingdomsAndChronicleTab(
                                         colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald, contentColor = WarmParchment),
                                         modifier = Modifier.weight(1f).testTag("quick_deal_sign_${opp.targetFactionId}")
                                     ) {
-                                        Text("Dispatch Envoy", fontWeight = FontWeight.Bold)
+                                        Text("Dispatch envoy", fontWeight = FontWeight.Bold)
                                     }
                                     OutlinedButton(
                                         onClick = {
@@ -860,7 +857,7 @@ fun KingdomsAndChronicleTab(
                                         },
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text("Customize Terms", color = BurnishedGold)
+                                        Text("Customize terms", color = BurnishedGold)
                                     }
                                 }
                             }
@@ -871,12 +868,12 @@ fun KingdomsAndChronicleTab(
                 // Vassal Realms & Power Balance Overview
                 val vassalRealms = campaign.factions.filter { myFacId != null && it.vassalOfFactionId == myFacId }
                 item {
-                    Text("REALM POWER & VASSALAGE", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
+                    Text("Realm power & vassalage", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
                 }
                 if (vassalRealms.isNotEmpty()) {
                     item {
                         WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = ForestEmerald) {
-                            Text("Sworn Tributary Vassal Realms (${vassalRealms.size})", style = MaterialTheme.typography.titleMedium, color = ForestEmerald)
+                            Text("Sworn tributary vassal realms (${vassalRealms.size})", style = MaterialTheme.typography.titleMedium, color = ForestEmerald)
                             vassalRealms.forEach { vf ->
                                 val vfFiefs = campaign.settlements.count { it.factionId == vf.id && it.type != SettlementType.VILLAGE }
                                 Text(
@@ -900,7 +897,7 @@ fun KingdomsAndChronicleTab(
                                     style = MaterialTheme.typography.titleSmall,
                                     color = PaleGold
                                 )
-                                Text("$fiefs Strongholds • Power $pwr • War Exhaustion ${fac.warExhaustion}%", style = MaterialTheme.typography.bodySmall, color = AgedScroll)
+                                Text("$fiefs strongholds • power $pwr • war exhaustion ${fac.warExhaustion}%", style = MaterialTheme.typography.bodySmall, color = AgedScroll)
                             }
                             if (fac.id != myFacId && isRuler) {
                                 OutlinedButton(
@@ -911,7 +908,7 @@ fun KingdomsAndChronicleTab(
                                     },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
-                                    Text("Send Envoy", color = BurnishedGold, style = MaterialTheme.typography.labelSmall)
+                                    Text("Send envoy", color = BurnishedGold, style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
@@ -922,7 +919,7 @@ fun KingdomsAndChronicleTab(
             1 -> {
                 // REALMS & FULL NEGOTIATION ACCESS
                 item {
-                    Text("KINGDOMS & TREATIES", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+                    Text("Kingdoms & treaties", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
                 }
 
                 items(campaign.factions, key = { it.id }) { fac ->
@@ -946,10 +943,8 @@ fun KingdomsAndChronicleTab(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Image(
-                                    painter = painterResource(id = factionCrestRes(fac)),
-                                    contentDescription = fac.name,
-                                    contentScale = ContentScale.Crop,
+                                LowPolyFactionCrest(
+                                    faction = fac,
                                     modifier = Modifier
                                         .size(40.dp)
                                         .clip(RoundedCornerShape(8.dp))
@@ -1054,7 +1049,7 @@ fun KingdomsAndChronicleTab(
                                     ) {
                                         Icon(Icons.Default.Handshake, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Draft Envoy Terms (${fac.rulerName})", fontWeight = FontWeight.Bold)
+                                        Text("Draft envoy terms (${fac.rulerName})", fontWeight = FontWeight.Bold)
                                     }
                                 } else {
                                     Surface(
@@ -1111,7 +1106,7 @@ fun KingdomsAndChronicleTab(
                                             colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald),
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                                         ) {
-                                            Text("Send Peace Envoy (${peaceEval.acceptanceChancePercent}%)", style = MaterialTheme.typography.labelMedium)
+                                            Text("Send peace envoy (${peaceEval.acceptanceChancePercent}%)", style = MaterialTheme.typography.labelMedium)
                                         }
                                     } else if (isRuler) {
                                         OutlinedButton(
@@ -1120,7 +1115,7 @@ fun KingdomsAndChronicleTab(
                                             border = BorderStroke(1.dp, CrimsonBanner),
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                                         ) {
-                                            Text("Send War Herald", color = CrimsonBanner, style = MaterialTheme.typography.labelMedium)
+                                            Text("Send war herald", color = CrimsonBanner, style = MaterialTheme.typography.labelMedium)
                                         }
                                     }
                                 }
@@ -1133,7 +1128,7 @@ fun KingdomsAndChronicleTab(
                                         modifier = Modifier.fillMaxWidth(),
                                         border = BorderStroke(1.dp, BurnishedGold)
                                     ) {
-                                        Text("Sway Warchief to Defect — 2,500g / 30 Inf (${defectChance}%)", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
+                                        Text("Sway warchief to defect — 2,500g / 30 inf (${defectChance}%)", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
                                     }
                                 }
                             }
@@ -1144,12 +1139,12 @@ fun KingdomsAndChronicleTab(
 
             2 -> {
                 item {
-                    Text("ROYAL COUNCIL & REALM LAWS", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
+                    Text("Royal council & realm laws", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
                 }
                 if (myFac == null) {
                     item {
                         WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                            Text("Join or found a Kingdom to enact Realm Laws.", color = AgedScroll)
+                            Text("Join or found a kingdom to enact realm laws.", color = AgedScroll)
                         }
                     }
                 } else {
@@ -1183,7 +1178,7 @@ fun KingdomsAndChronicleTab(
 
             else -> {
                 item {
-                    Text("REALM CHRONICLE", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
+                    Text("Realm chronicle", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
                 }
                 items(campaign.chronicle) { log ->
                     WarPanelCard(modifier = Modifier.fillMaxWidth()) {
@@ -1242,7 +1237,7 @@ private fun DiplomaticNegotiationDialog(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HeraldicBannerIcon(sigil = targetFaction.sigil, bannerColorHex = targetFaction.colorHex, size = 28.dp)
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Treaty Table: ${targetFaction.name}", style = MaterialTheme.typography.titleMedium, color = PaleGold)
+                    Text("Treaty table: ${targetFaction.name}", style = MaterialTheme.typography.titleMedium, color = PaleGold)
                     Text(
                         "Envoy: ${targetFaction.rulerName} • Trust ${targetFaction.trustWithPlayer}/100",
                         style = MaterialTheme.typography.labelSmall,
@@ -1269,7 +1264,7 @@ private fun DiplomaticNegotiationDialog(
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
-                                if (eval.accepted) "LIKELY ACCEPTED" else if (isUltimatum) "ULTIMATUM DEFIED (WAR!)" else "COUNTER-TERMS LIKELY",
+                                if (eval.accepted) "Likely accepted" else if (isUltimatum) "Ultimatum defied (war!)" else "Counter-terms likely",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = scoreColor,
                                 fontWeight = FontWeight.Bold
@@ -1281,7 +1276,7 @@ private fun DiplomaticNegotiationDialog(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        AcceptanceMeter(percent = eval.acceptanceChancePercent, label = "Deal Acceptance Meter")
+                        AcceptanceMeter(percent = eval.acceptanceChancePercent, label = "Deal acceptance meter")
                         Text(eval.summary, style = MaterialTheme.typography.bodySmall, color = WarmParchment)
                         eval.reasons.take(5).forEach { (label, pts) ->
                             val ptColor = if (pts >= 0) ForestEmerald else CrimsonBanner
@@ -1294,7 +1289,7 @@ private fun DiplomaticNegotiationDialog(
                 }
 
                 // 1. Treaty / Statecraft Objective
-                Text("1. STATECRAFT OBJECTIVE", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+                Text("1. Statecraft objective", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(DiplomaticPactRequest.entries) { req ->
                         FilterChip(
@@ -1308,7 +1303,7 @@ private fun DiplomaticNegotiationDialog(
                 Text(deal.pactRequest.shortDescription, style = MaterialTheme.typography.labelSmall, color = FrostCyan)
 
                 if (deal.pactRequest == DiplomaticPactRequest.INCITE_WAR || deal.pactRequest == DiplomaticPactRequest.BROKER_PEACE) {
-                    Text("Select Third Kingdom:", style = MaterialTheme.typography.labelMedium, color = PaleGold)
+                    Text("Select third kingdom:", style = MaterialTheme.typography.labelMedium, color = PaleGold)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(thirdPartyFactions, key = { it.id }) { tf ->
                             FilterChip(
@@ -1324,7 +1319,7 @@ private fun DiplomaticNegotiationDialog(
                 Text("2. YOUR OFFERS (Your Gold: ${campaign.playerGold}g)", style = MaterialTheme.typography.labelLarge, color = ForestEmerald)
                 val maxOfferGold = campaign.playerGold.coerceIn(0, 50000).toFloat()
                 if (maxOfferGold >= 500f) {
-                    Text("Offer Lump Denars: ${deal.offeredGold}g", style = MaterialTheme.typography.labelSmall, color = PaleGold)
+                    Text("Offer lump denars: ${deal.offeredGold}g", style = MaterialTheme.typography.labelSmall, color = PaleGold)
                     Slider(
                         value = deal.offeredGold.toFloat().coerceAtMost(maxOfferGold),
                         onValueChange = { v -> deal = deal.copy(offeredGold = ((v / 250f).roundToInt() * 250).coerceIn(0, campaign.playerGold)) },
@@ -1346,7 +1341,7 @@ private fun DiplomaticNegotiationDialog(
                 // 3. Demand Gold & Tributes
                 Text("3. YOUR DEMANDS (Their Treasury: ${targetFaction.treasury}g)", style = MaterialTheme.typography.labelLarge, color = AmberTorch)
                 val maxDemandGold = (targetFaction.treasury + 500).coerceIn(500, 30000).toFloat()
-                Text("Demand Lump Denars: ${deal.demandedGold}g", style = MaterialTheme.typography.labelSmall, color = PaleGold)
+                Text("Demand lump denars: ${deal.demandedGold}g", style = MaterialTheme.typography.labelSmall, color = PaleGold)
                 Slider(
                     value = deal.demandedGold.toFloat().coerceAtMost(maxDemandGold),
                     onValueChange = { v -> deal = deal.copy(demandedGold = ((v / 250f).roundToInt() * 250).coerceIn(0, maxDemandGold.toInt())) },
@@ -1361,7 +1356,7 @@ private fun DiplomaticNegotiationDialog(
 
                 // 4. Fief Trading (Buy / Swap Castles & Towns!)
                 if (myMajorSettlements.isNotEmpty()) {
-                    Text("4A. OFFER YOUR FIEFS (+Bound Villages):", style = MaterialTheme.typography.labelMedium, color = FrostCyan)
+                    Text("4A. offer your fiefs (+bound villages):", style = MaterialTheme.typography.labelMedium, color = FrostCyan)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(myMajorSettlements, key = { it.id }) { s ->
                             val sel = s.id in deal.offeredSettlementIds
@@ -1379,7 +1374,7 @@ private fun DiplomaticNegotiationDialog(
                     }
                 }
                 if (targetMajorSettlements.isNotEmpty()) {
-                    Text("4B. DEMAND THEIR FIEFS (+Bound Villages):", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
+                    Text("4B. demand their fiefs (+bound villages):", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(targetMajorSettlements, key = { it.id }) { s ->
                             val sel = s.id in deal.demandedSettlementIds
@@ -1402,8 +1397,8 @@ private fun DiplomaticNegotiationDialog(
                 val captivesFromTarget = remember(campaign.capturedLords, targetFaction.id) {
                     campaign.capturedLords.filter { it.factionId == targetFaction.id }
                 }
-                Text("4C. MEDIEVAL GUARANTEES & PRISONERS", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
-                Text("Offer Royal Hostages (Wards):", style = MaterialTheme.typography.labelSmall, color = PaleGold)
+                Text("4C. medieval guarantees & prisoners", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
+                Text("Offer royal hostages (wards):", style = MaterialTheme.typography.labelSmall, color = PaleGold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0, 1, 2).forEach { cnt ->
                         FilterChip(
@@ -1414,7 +1409,7 @@ private fun DiplomaticNegotiationDialog(
                         )
                     }
                 }
-                Text("Demand Royal Hostages:", style = MaterialTheme.typography.labelSmall, color = PaleGold)
+                Text("Demand royal hostages:", style = MaterialTheme.typography.labelSmall, color = PaleGold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0, 1, 2).forEach { cnt ->
                         FilterChip(
@@ -1428,11 +1423,11 @@ private fun DiplomaticNegotiationDialog(
                 FilterChip(
                     selected = deal.includeMarriagePact,
                     onClick = { SoundManager.playUiClick(); deal = deal.copy(includeMarriagePact = !deal.includeMarriagePact) },
-                    label = { Text("Seal Dynastic Marriage Pact (+Favor & Ties)", style = MaterialTheme.typography.labelSmall) },
+                    label = { Text("Seal dynastic marriage pact (+favor & ties)", style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.testTag("toggle_marriage_pact")
                 )
                 if (captivesFromTarget.isNotEmpty()) {
-                    Text("Release Captured ${targetFaction.name} Lords (${captivesFromTarget.size} held):", style = MaterialTheme.typography.labelSmall, color = ForestEmerald)
+                    Text("Release captured ${targetFaction.name} chiefs (${captivesFromTarget.size} held):", style = MaterialTheme.typography.labelSmall, color = ForestEmerald)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         (0..captivesFromTarget.size.coerceAtMost(3)).forEach { cnt ->
                             FilterChip(

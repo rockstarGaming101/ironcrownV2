@@ -20,12 +20,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import com.example.R
 import com.example.audio.SoundManager
 import com.example.data.WorldCatalog
 import com.example.engine.CampaignEngine
@@ -70,7 +66,8 @@ fun SettlementScreen(
     onSwearVassal: (String) -> Unit,
     onTalkToNoble: (String) -> Unit = {},
     onAcceptNotableQuest: (String, SettlementNotable, QuestType) -> Unit = { _, _, _ -> },
-    onTalkToCompanion: (String) -> Unit = {}
+    onTalkToCompanion: (String) -> Unit = {},
+    onToggleRestInSettlement: (String) -> Unit = {}
 ) {
     BackHandler {
         SoundManager.playUiClick()
@@ -181,6 +178,34 @@ fun SettlementScreen(
                             color = AgedScroll
                         )
                     }
+                    val isRestingHere = campaign.waitingInSettlementId == settlement.id && !campaign.isPaused
+                    val hh = campaign.hourOfDay.toInt().coerceIn(0, 23)
+                    val clockText = String.format(Locale.US, "D%d %02d:00", campaign.day, hh)
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isRestingHere) ForestEmerald.copy(alpha = 0.25f) else ObsidianNight.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, if (isRestingHere) ForestEmerald else IronBorder),
+                        modifier = Modifier.padding(end = 6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                if (isRestingHere) Icons.Default.Hotel else Icons.Default.PauseCircle,
+                                contentDescription = if (isRestingHere) "Resting, time running" else "Time paused in settlement",
+                                tint = if (isRestingHere) ForestEmerald else AmberTorch,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                if (isRestingHere) "$clockText • Resting" else "$clockText • Paused",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isRestingHere) ForestEmerald else AgedScroll,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                     ResourcePill(icon = Icons.Default.MonetizationOn, value = "${campaign.playerGold}", tint = BurnishedGold)
                 }
 
@@ -210,7 +235,7 @@ fun SettlementScreen(
                         ) {
                             Icon(Icons.Default.Storefront, contentDescription = "Merchant Hall", tint = BurnishedGold, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Merchant Hall", color = BurnishedGold, style = MaterialTheme.typography.labelSmall)
+                            Text("Merchant hall", color = BurnishedGold, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     item {
@@ -254,14 +279,35 @@ fun SettlementScreen(
                         }
                     }
                     item {
-                        OutlinedButton(
-                            onClick = {
-                                SoundManager.playUiClick()
-                                onWaitInSettlement(settlement.id)
-                            },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text("Rest", color = PaleGold, style = MaterialTheme.typography.labelSmall)
+                        val isRestingHere = campaign.waitingInSettlementId == settlement.id && !campaign.isPaused
+                        if (isRestingHere) {
+                            Button(
+                                onClick = {
+                                    SoundManager.playUiClick()
+                                    onToggleRestInSettlement(settlement.id)
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("toggle_rest_settlement_button")
+                            ) {
+                                Icon(Icons.Default.Pause, contentDescription = "Stop Resting", modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Stop resting", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    SoundManager.playUiClick()
+                                    onToggleRestInSettlement(settlement.id)
+                                },
+                                border = BorderStroke(1.dp, PaleGold.copy(alpha = 0.7f)),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("toggle_rest_settlement_button")
+                            ) {
+                                Icon(Icons.Default.Hotel, contentDescription = "Rest & Heal", tint = PaleGold, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Rest & heal", color = PaleGold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                     if (!settlement.ownedByPlayer && settlement.type != SettlementType.VILLAGE) {
@@ -362,7 +408,7 @@ private fun MarketTab(
                         SoundManager.playTabSwitch()
                         showGear = false
                     },
-                    label = { Text("Trade Goods") }
+                    label = { Text("Trade goods") }
                 )
                 if (settlement.type != SettlementType.VILLAGE) {
                     FilterChip(
@@ -371,7 +417,7 @@ private fun MarketTab(
                             SoundManager.playTabSwitch()
                             showGear = true
                         },
-                        label = { Text("Armory & Stables") }
+                        label = { Text("Armory & stables") }
                     )
                 }
             }
@@ -422,7 +468,7 @@ private fun MarketTab(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(good.displayName, style = MaterialTheme.typography.titleMedium, color = PaleGold)
                                 if (good.isFood) {
-                                    Text("FOOD", style = MaterialTheme.typography.labelSmall, color = ForestEmerald)
+                                    Text("Food", style = MaterialTheme.typography.labelSmall, color = ForestEmerald)
                                 }
                             }
                             Text(
@@ -532,7 +578,7 @@ private fun RecruitTab(
         }
 
         item {
-            Text("LOCAL VOLUNTEERS (${settlement.culture.displayName})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+            Text("Local volunteers (${settlement.culture.displayName})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
         }
 
         val entries = settlement.recruitPool.entries.toList()
@@ -572,7 +618,7 @@ private fun RecruitTab(
         if (settlement.tavernMercenaries.isNotEmpty()) {
             item {
                 Spacer(Modifier.height(6.dp))
-                Text("TAVERN MERCENARIES", style = MaterialTheme.typography.labelLarge, color = AmberTorch)
+                Text("Tavern mercenaries", style = MaterialTheme.typography.labelLarge, color = AmberTorch)
             }
             items(settlement.tavernMercenaries) { merc ->
                 val troop = WorldCatalog.troops[merc.troopId] ?: return@items
@@ -580,7 +626,7 @@ private fun RecruitTab(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("${troop.name} (Tier ${troop.tier})", style = MaterialTheme.typography.titleMedium, color = PaleGold)
-                            Text("Available: ${merc.healthyCount}  •  Veteran Sellsword", style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
+                            Text("Available: ${merc.healthyCount}  •  veteran sellsword", style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
                         }
                         Button(
                             onClick = { onRecruitTroop(settlement.id, merc.troopId, true) },
@@ -626,10 +672,9 @@ private fun TavernTab(
         modifier = Modifier.fillMaxSize()
     ) {
         item {
-            Image(
-                painter = painterResource(id = R.drawable.img_tavern_hall_1796799554727),
+            LowPolySceneBanner(
+                scene = LowPolyScene.TAVERN_HALL,
                 contentDescription = "${settlement.name} Tavern Hall",
-                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(130.dp)
@@ -642,10 +687,12 @@ private fun TavernTab(
         item {
             WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = AmberTorch) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Image(
-                        painter = painterResource(id = cultureNpcPortraitRes(tavernKeeper.culture, tavernKeeper.isFemale, 42)),
+                    LowPolyPortrait(
+                        culture = tavernKeeper.culture,
+                        isFemale = tavernKeeper.isFemale,
+                        age = 42,
+                        seed = tavernKeeper.name.hashCode(),
                         contentDescription = tavernKeeper.name,
-                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(46.dp)
                             .clip(RoundedCornerShape(8.dp))
@@ -673,7 +720,7 @@ private fun TavernTab(
                         onClick = { SoundManager.playUiClick(); onOpenBartenderWork() },
                         modifier = Modifier.fillMaxWidth().testTag("tavern_work_bartender")
                     ) {
-                        Text("Work Shift as Tavern Keeper (Earn Denars & Trade XP)", color = FrostCyan, style = MaterialTheme.typography.labelSmall)
+                        Text("Work shift as tavern keeper (earn denars & trade xp)", color = FrostCyan, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -684,7 +731,7 @@ private fun TavernTab(
                 WarPanelCard(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Ransom Broker", style = MaterialTheme.typography.titleMedium, color = PaleGold)
+                            Text("Ransom broker", style = MaterialTheme.typography.titleMedium, color = PaleGold)
                             Text("Prisoners in chains: $prisonerCount", style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
                         }
                         Button(
@@ -692,7 +739,7 @@ private fun TavernTab(
                             enabled = prisonerCount > 0,
                             colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight)
                         ) {
-                            Text("Ransom All")
+                            Text("Ransom all")
                         }
                     }
                 }
@@ -726,10 +773,10 @@ private fun TavernTab(
                 WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Image(
-                                painter = painterResource(id = cultureNpcPortraitRes(comp.culture)),
+                            LowPolyPortrait(
+                                culture = comp.culture,
+                                seed = comp.id.hashCode(),
                                 contentDescription = comp.name,
-                                contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(RoundedCornerShape(8.dp))
@@ -755,7 +802,7 @@ private fun TavernTab(
                                 onClick = { SoundManager.playUiClick(); onTalkToCompanion(comp.id) },
                                 modifier = Modifier.weight(1f).testTag("talk_tavern_companion_${comp.id}")
                             ) {
-                                Text("Speak & Hear Story", color = FrostCyan, style = MaterialTheme.typography.labelSmall)
+                                Text("Speak & hear story", color = FrostCyan, style = MaterialTheme.typography.labelSmall)
                             }
                             Button(
                                 onClick = { onHireCompanion(settlement.id, comp.id) },
@@ -773,7 +820,7 @@ private fun TavernTab(
 
         if (settlement.tavernMercenaries.isNotEmpty()) {
             item {
-                Text("SELLSWORDS AT THE BAR", style = MaterialTheme.typography.labelLarge, color = AmberTorch)
+                Text("Sellswords at the bar", style = MaterialTheme.typography.labelLarge, color = AmberTorch)
             }
             items(settlement.tavernMercenaries) { merc ->
                 val troop = WorldCatalog.troops[merc.troopId] ?: return@items
@@ -797,7 +844,7 @@ private fun TavernTab(
 
         if (localNotables.isNotEmpty()) {
             item {
-                Text("SETTLEMENT QUEST GIVERS (${localNotables.size})", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
+                Text("Settlement quest givers (${localNotables.size})", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
             }
             items(localNotables, key = { "tav_not_${it.id}" }) { notable ->
                 WarPanelCard(modifier = Modifier.fillMaxWidth()) {
@@ -810,7 +857,7 @@ private fun TavernTab(
                             onClick = { SoundManager.playUiClick(); onTalkToKeeper(notable) },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
-                            Text("Seek Task", color = BurnishedGold, style = MaterialTheme.typography.labelSmall)
+                            Text("Seek task", color = BurnishedGold, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -901,7 +948,7 @@ private fun KeepAndArenaTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("TAXATION & GOVERNANCE LEDGER", style = MaterialTheme.typography.titleMedium, color = PaleGold)
+                    Text("Taxation & governance ledger", style = MaterialTheme.typography.titleMedium, color = PaleGold)
                     Text(
                         "${if (taxInfo.netDailyIncome >= 0) "+" else ""}${taxInfo.netDailyIncome}g/day",
                         style = MaterialTheme.typography.titleMedium,
@@ -947,11 +994,11 @@ private fun KeepAndArenaTab(
         }
         if (settlement.type != SettlementType.VILLAGE) {
             item {
-                val heroStam = campaign.smithing.staminaByChar["HERO"] ?: 100
+                val heroStam = campaign.smithing.staminaByChar["Hero"] ?: 100
                 WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = AmberTorch) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Calradian Smithy & Forge", style = MaterialTheme.typography.titleLarge, color = PaleGold)
+                            Text("Calradian smithy & forge", style = MaterialTheme.typography.titleLarge, color = PaleGold)
                             Text(
                                 "Smelt loot, refine ingots, forge custom RNG weapons (Cracked -> Legendary) & take Town Orders. Stamina: $heroStam/100",
                                 style = MaterialTheme.typography.bodySmall,
@@ -967,7 +1014,7 @@ private fun KeepAndArenaTab(
                             colors = ButtonDefaults.buttonColors(containerColor = AmberTorch, contentColor = ObsidianNight),
                             modifier = Modifier.testTag("open_smithy_button")
                         ) {
-                            Text("Open Smithy", fontWeight = FontWeight.Bold)
+                            Text("Open smithy", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -979,7 +1026,7 @@ private fun KeepAndArenaTab(
                 WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Grand Arena Tournament", style = MaterialTheme.typography.titleLarge, color = PaleGold)
+                            Text("Grand arena tournament", style = MaterialTheme.typography.titleLarge, color = PaleGold)
                             Text(
                                 "3-round Game bracket with wagering! Win rare gear, Denars & Fame.",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -994,7 +1041,7 @@ private fun KeepAndArenaTab(
                             colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner),
                             modifier = Modifier.testTag("enter_tournament_button")
                         ) {
-                            Text("Enter Arena")
+                            Text("Enter arena")
                         }
                     }
                 }
@@ -1034,7 +1081,7 @@ private fun KeepAndArenaTab(
 
         // Dedicated Professions & Minigames
         item {
-            Text("LOCAL PROFESSIONS & WORK MINIGAMES", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+            Text("Local professions & work minigames", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
         }
         items(availableProfessions, key = { it.name }) { prof ->
             WarPanelCard(modifier = Modifier.fillMaxWidth()) {
@@ -1060,7 +1107,7 @@ private fun KeepAndArenaTab(
         // Quests
         item {
             WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Local Contracts & Warfare Quests", style = MaterialTheme.typography.titleLarge, color = PaleGold)
+                Text("Local contracts & warfare quests", style = MaterialTheme.typography.titleLarge, color = PaleGold)
                 Spacer(Modifier.height(6.dp))
                 if (activeHere != null) {
                     Text(activeHere.title, style = MaterialTheme.typography.titleMedium, color = BurnishedGold)
@@ -1079,11 +1126,11 @@ private fun KeepAndArenaTab(
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald)
                         ) {
-                            Text("Claim Reward")
+                            Text("Claim reward")
                         }
                     }
                 } else {
-                    Text("Choose a settlement contract or ask local Warchiefs for war aid:", style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
+                    Text("Choose a settlement contract or ask local warchiefs for war aid:", style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
                     Spacer(Modifier.height(8.dp))
                     val questChoices = listOf(
                         QuestType.HUNT_BANDITS to "Bandits (680g)",
@@ -1120,7 +1167,7 @@ private fun KeepAndArenaTab(
 
         // Settlement Notables (Bannerlord NPC Quest Givers)
         item {
-            Text("SETTLEMENT NOTABLES (${settlementNotables.size})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+            Text("Settlement notables (${settlementNotables.size})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
         }
         items(settlementNotables, key = { it.id }) { notable ->
             val notableQuestHere = campaign.activeQuests.firstOrNull {
@@ -1131,10 +1178,12 @@ private fun KeepAndArenaTab(
                 borderColor = if (notableQuestHere != null) ForestEmerald else IronBorder
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Image(
-                        painter = painterResource(id = cultureNpcPortraitRes(notable.culture, notable.isFemale, 40)),
+                    LowPolyPortrait(
+                        culture = notable.culture,
+                        isFemale = notable.isFemale,
+                        age = 40,
+                        seed = notable.id.hashCode(),
                         contentDescription = notable.name,
-                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(8.dp))
@@ -1188,10 +1237,8 @@ private fun KeepAndArenaTab(
             items(warchiefsInCourt, key = { it.id }) { noble ->
                 WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = if (noble.isRuler) BurnishedGold else IronBorder) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Image(
-                            painter = painterResource(id = noblePortraitRes(noble)),
-                            contentDescription = noble.name,
-                            contentScale = ContentScale.Crop,
+                        LowPolyNoblePortrait(
+                            noble = noble,
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -1229,7 +1276,7 @@ private fun KeepAndArenaTab(
         if (faction != null && settlement.type != SettlementType.VILLAGE && campaign.clan.allegianceFactionId != faction.id) {
             item {
                 WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("Warchief's Hall — ${faction.name}", style = MaterialTheme.typography.titleLarge, color = PaleGold)
+                    Text("Warchief's hall — ${faction.name}", style = MaterialTheme.typography.titleLarge, color = PaleGold)
                     Text("Ruler: ${faction.rulerName}", style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1240,7 +1287,7 @@ private fun KeepAndArenaTab(
                             },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Mercenary Oath", color = BurnishedGold)
+                            Text("Mercenary oath", color = BurnishedGold)
                         }
                         Button(
                             onClick = {
@@ -1250,7 +1297,7 @@ private fun KeepAndArenaTab(
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue)
                         ) {
-                            Text("Swear Vassalage")
+                            Text("Swear vassalage")
                         }
                     }
                 }
@@ -1297,7 +1344,7 @@ private fun MerchantHallDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Storefront, contentDescription = null, tint = BurnishedGold)
-                Text("Merchant Hall: ${settlement.name}")
+                Text("Merchant hall: ${settlement.name}")
             }
         },
         text = {
@@ -1310,7 +1357,7 @@ private fun MerchantHallDialog(
                 // 1. Local Product & Best Export
                 item {
                     WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
-                        Text("LOCAL PRODUCT", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
+                        Text("Local product", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
                         val lp = report.localProductBestSell
                         if (lp != null) {
                             Text(
@@ -1331,7 +1378,7 @@ private fun MerchantHallDialog(
 
                 // 2. What is Good to Buy Here & Where to Sell
                 item {
-                    Text("BEST BUYS HERE & SELL ROUTES", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
+                    Text("Best buys here & sell routes", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
                 }
                 items(report.bestBuysHere.take(4), key = { it.good.name }) { row ->
                     WarPanelCard(modifier = Modifier.fillMaxWidth()) {
@@ -1356,7 +1403,7 @@ private fun MerchantHallDialog(
                 item {
                     HorizontalDivider(color = IronBorder)
                     Spacer(Modifier.height(4.dp))
-                    Text("SEARCH SELL MARKETS BY ITEM", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+                    Text("Search sell markets by item", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(
                         value = searchQuery,
@@ -1397,7 +1444,7 @@ private fun MerchantHallDialog(
         },
         confirmButton = {
             TextButton(onClick = { SoundManager.playUiClick(); onDismiss() }) {
-                Text("Close Ledger", color = PaleGold)
+                Text("Close ledger", color = PaleGold)
             }
         }
     )
@@ -1430,10 +1477,12 @@ private fun SettlementNotableDialog(
         textContentColor = WarmParchment,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Image(
-                    painter = painterResource(id = cultureNpcPortraitRes(notable.culture, notable.isFemale, 40)),
+                LowPolyPortrait(
+                    culture = notable.culture,
+                    isFemale = notable.isFemale,
+                    age = 40,
+                    seed = notable.id.hashCode(),
                     contentDescription = notable.name,
-                    contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(50.dp)
                         .clip(RoundedCornerShape(10.dp))
@@ -1482,12 +1531,12 @@ private fun SettlementNotableDialog(
                                 colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald),
                                 modifier = Modifier.fillMaxWidth().testTag("notable_claim_quest_button")
                             ) {
-                                Text("Turn In Contract & Claim Reward")
+                                Text("Turn in contract & claim reward")
                             }
                         }
                     }
                 } else if (showQuestMenu) {
-                    Text("Available Tasks from ${notable.name}:", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+                    Text("Available tasks from ${notable.name}:", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
                     notable.offeredQuests.forEach { qType ->
                         val label = when (qType) {
                             QuestType.ESCORT_CARGO -> "Escort Caravan Freight (+780g, +15 Prosperity)"
@@ -1639,7 +1688,7 @@ private fun TavernHallDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                             ) {
-                                Text("Work Tavern Shift", color = FrostCyan, style = MaterialTheme.typography.labelSmall)
+                                Text("Work tavern shift", color = FrostCyan, style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -1650,7 +1699,7 @@ private fun TavernHallDialog(
                         WarPanelCard(modifier = Modifier.fillMaxWidth()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Ransom Broker", style = MaterialTheme.typography.titleSmall, color = PaleGold)
+                                    Text("Ransom broker", style = MaterialTheme.typography.titleSmall, color = PaleGold)
                                     Text("Captives: $prisonerCount", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
                                 }
                                 Button(
@@ -1658,14 +1707,14 @@ private fun TavernHallDialog(
                                     enabled = prisonerCount > 0,
                                     colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                ) { Text("Ransom All", style = MaterialTheme.typography.labelSmall) }
+                                ) { Text("Ransom all", style = MaterialTheme.typography.labelSmall) }
                             }
                         }
                     }
                 }
 
                 item {
-                    Text("ARRIVING COMPANIONS (${companionsHere.size})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+                    Text("Arriving companions (${companionsHere.size})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
                 }
                 if (companionsHere.isEmpty()) {
                     item {
@@ -1707,7 +1756,7 @@ private fun TavernHallDialog(
 
                 if (settlement.tavernMercenaries.isNotEmpty()) {
                     item {
-                        Text("HIRED BLADES", style = MaterialTheme.typography.labelLarge, color = AmberTorch)
+                        Text("Hired blades", style = MaterialTheme.typography.labelLarge, color = AmberTorch)
                     }
                     items(settlement.tavernMercenaries) { merc ->
                         val troop = WorldCatalog.troops[merc.troopId] ?: return@items
@@ -1726,7 +1775,7 @@ private fun TavernHallDialog(
 
                 if (localNotables.isNotEmpty()) {
                     item {
-                        Text("TOWN & VILLAGE QUEST GIVERS", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
+                        Text("Town & village quest givers", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
                     }
                     items(localNotables, key = { "dlg_not_${it.id}" }) { notable ->
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1744,7 +1793,7 @@ private fun TavernHallDialog(
         },
         confirmButton = {
             TextButton(onClick = { SoundManager.playUiClick(); onDismiss() }) {
-                Text("Step Outside", color = PaleGold)
+                Text("Step outside", color = PaleGold)
             }
         }
     )
@@ -1771,7 +1820,7 @@ private fun GreatHallDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.AccountBalance, contentDescription = null, tint = FrostCyan)
-                Text("${settlement.name} Great Hall")
+                Text("${settlement.name} great hall")
             }
         },
         text = {
@@ -1783,7 +1832,7 @@ private fun GreatHallDialog(
             ) {
                 item {
                     Text(
-                        "Speak directly with lords and royal heirs resting in this stronghold for marriage parleys, quests, or defection talks.",
+                        "Speak directly with chiefs and royal heirs resting in this stronghold for marriage parleys, quests, or defection talks.",
                         style = MaterialTheme.typography.bodySmall,
                         color = AgedScroll
                     )
@@ -1802,10 +1851,8 @@ private fun GreatHallDialog(
                     items(noblesHere, key = { it.id }) { noble ->
                         WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = if (noble.isRuler) BurnishedGold else IronBorder) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Image(
-                                    painter = painterResource(id = noblePortraitRes(noble)),
-                                    contentDescription = noble.name,
-                                    contentScale = ContentScale.Crop,
+                                LowPolyNoblePortrait(
+                                    noble = noble,
                                     modifier = Modifier
                                         .size(44.dp)
                                         .clip(RoundedCornerShape(8.dp))
@@ -1819,7 +1866,7 @@ private fun GreatHallDialog(
                                         color = AgedScroll
                                     )
                                     if (noble.restingUntilDay > campaign.day) {
-                                        Text("Resting until Day ${noble.restingUntilDay}", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
+                                        Text("Resting until day ${noble.restingUntilDay}", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
                                     }
                                 }
                                 Button(
@@ -1838,7 +1885,7 @@ private fun GreatHallDialog(
                 if (faction != null && settlement.type != SettlementType.VILLAGE && campaign.clan.allegianceFactionId != faction.id) {
                     item {
                         WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                            Text("Crown Audience — ${faction.name}", style = MaterialTheme.typography.titleSmall, color = PaleGold)
+                            Text("Crown audience — ${faction.name}", style = MaterialTheme.typography.titleSmall, color = PaleGold)
                             Spacer(Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
@@ -1849,7 +1896,7 @@ private fun GreatHallDialog(
                                     onClick = { SoundManager.playUiClick(); onSwearVassal(faction.id); onDismiss() },
                                     colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
                                     modifier = Modifier.weight(1f)
-                                ) { Text("Swear Vassal", style = MaterialTheme.typography.labelSmall) }
+                                ) { Text("Swear vassal", style = MaterialTheme.typography.labelSmall) }
                             }
                         }
                     }
@@ -1858,7 +1905,7 @@ private fun GreatHallDialog(
         },
         confirmButton = {
             TextButton(onClick = { SoundManager.playUiClick(); onDismiss() }) {
-                Text("Leave Hall", color = PaleGold)
+                Text("Leave hall", color = PaleGold)
             }
         }
     )

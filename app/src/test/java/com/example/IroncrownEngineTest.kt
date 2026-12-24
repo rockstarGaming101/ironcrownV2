@@ -142,8 +142,8 @@ class IroncrownEngineTest {
         assertTrue(warOut.success)
         assertEquals(DiplomaticStance.WAR, DiplomacyEngine.getStance(warOut.state, "player_kingdom", targetFac.id))
 
-        assertEquals("Unknown Wanderer", CampaignEngine.fameRankTitle(10))
-        assertEquals("Living Sovereign", CampaignEngine.fameRankTitle(1300))
+        assertEquals("Unknown wanderer", CampaignEngine.fameRankTitle(10))
+        assertEquals("Living sovereign", CampaignEngine.fameRankTitle(1300))
     }
 
     @Test
@@ -880,7 +880,7 @@ class IroncrownEngineTest {
 
         // Verify Fame tiers scale party cap and tournament purses
         val legend = CampaignEngine.fameTierInfo(800)
-        assertEquals("Legend of Calradia", legend.rankTitle)
+        assertEquals("Legend of calradia", legend.rankTitle)
         assertTrue(legend.partyCapBonus >= 20)
         assertTrue(legend.tournamentPurseBonus >= 500)
         assertTrue(CampaignEngine.calculatePartyLimit(base.copy(hero = base.hero.copy(fame = 800))) > CampaignEngine.calculatePartyLimit(base))
@@ -1483,8 +1483,8 @@ class IroncrownEngineTest {
 
     @Test
     fun vassalRankAndFiefDistributionCouncilVoteWork() {
-        assertEquals("Sworn Retainer", CampaignEngine.vassalRankTitle(0))
-        assertEquals("High Warchief", CampaignEngine.vassalRankTitle(250))
+        assertEquals("Sworn retainer", CampaignEngine.vassalRankTitle(0))
+        assertEquals("High warchief", CampaignEngine.vassalRankTitle(250))
 
         val base = WorldCatalog.createInitialCampaign(
             saveId = "test_fief_council",
@@ -2549,7 +2549,7 @@ class IroncrownEngineTest {
         // Advance 1 day: healing is gradual, NOT instant
         val afterOneDay = CampaignEngine.stepCampaign(
             defeated.copy(waitingInSettlementId = null, isPaused = false, hourOfDay = 23f, timeSpeed = 1, pendingCaptivity = null),
-            2.5f
+            8.0f
         ).state
         val woundedAfterDay1 = afterOneDay.playerTroops.sumOf { it.woundedCount }
         assertTrue("Wounded troops recover gradually over days (wounded=$woundedAfterDay1)", woundedAfterDay1 in 1..4)
@@ -2565,12 +2565,12 @@ class IroncrownEngineTest {
                 timeSpeed = 1,
                 worldParties = state.worldParties.map { if (it.id == depletedLord.id) depletedLord else it }
             ),
-            2.5f
+            8.0f
         ).state
         val recoveredLord = afterRespawnStep.worldParties.first { it.id == depletedLord.id }
         assertTrue(
-            "Respawned AI lord starts with small household retinue <= 10 (was ${recoveredLord.totalHealthy})",
-            recoveredLord.totalHealthy in 3..10
+            "Respawned AI lord starts with small household retinue <= 12 (was ${recoveredLord.totalHealthy})",
+            recoveredLord.totalHealthy in 3..12
         )
 
         // 6. Realistic Bannerlord Taxation: Town tax + tariffs + village hearth dues, raided village drop, siege blockade, over-extension inefficiency

@@ -3,6 +3,7 @@ package com.example.ui.render3d
 import android.opengl.Matrix
 import com.example.data.CalradiaNavGraph
 import com.example.data.WorldCatalog
+import com.example.model.BattleBiome
 import com.example.model.BattleType
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.*
@@ -19,7 +20,13 @@ object WorldMath {
     private const val BATTLE_COLS = 160
     private const val BATTLE_ROWS = 100
 
-    private data class BattleGridKey(val type: BattleType, val arenaW: Float, val arenaH: Float)
+    private data class BattleGridKey(
+        val type: BattleType,
+        val arenaW: Float,
+        val arenaH: Float,
+        val biome: BattleBiome,
+        val terrainSeed: Int
+    )
     private class BattleHeightGrid(
         val arenaW: Float,
         val arenaH: Float,
@@ -28,7 +35,46 @@ object WorldMath {
         val data: FloatArray
     )
 
-    private val battleHeightGrids = ConcurrentHashMap<BattleGridKey, BattleHeightGrid>(8)
+    private val battleHeightGrids = ConcurrentHashMap<BattleGridKey, BattleHeightGrid>(16)
+
+    private val forestZones = listOf(
+        595f to 530f, 650f to 620f, 745f to 560f, 930f to 545f,
+        995f to 630f, 1095f to 575f, 1280f to 670f, 1140f to 895f,
+        1005f to 810f, 1330f to 495f, 1620f to 360f, 1900f to 325f,
+        2280f to 370f, 770f to 1120f, 610f to 1010f,
+        480f to 680f, 720f to 960f, 1540f to 760f, 1780f to 430f, 2080f to 410f
+    )
+
+    fun resolveBattleBiome(worldX: Float, worldY: Float): BattleBiome {
+        val x = worldX.coerceIn(0f, WorldCatalog.MAP_WIDTH)
+        val z = worldY.coerceIn(0f, WorldCatalog.MAP_HEIGHT)
+        if (distanceToRiver(x, z) < 58f) return BattleBiome.COASTAL_RIVER
+        if (z < 430f && x in 600f..2650f) return BattleBiome.SNOW_TUNDRA
+        if (z > 1490f) return BattleBiome.DESERT
+        if (campaignGroundBedHeightExact(x, z) > 13.5f) return BattleBiome.HIGHLANDS
+        for ((mx, mz, mr) in mountainRidges) {
+            val dx = x - mx
+            val dz = z - mz
+            if (dx * dx + dz * dz < (mr * 0.95f) * (mr * 0.95f)) return BattleBiome.HIGHLANDS
+        }
+        if (x > 2440f && z < 1380f) return BattleBiome.STEPPE
+        for ((fx, fz) in forestZones) {
+            val dx = x - fx
+            val dz = z - fz
+            if (dx * dx + dz * dz < 125f * 125f) return BattleBiome.FOREST
+        }
+        return BattleBiome.PLAINS
+    }
+
+    fun terrainSeedForLocation(worldX: Float, worldY: Float): Int =
+        (((worldX * 0.37f).toInt() * 73856093) xor ((worldY * 0.53f).toInt() * 19349663)) and 0x7FFF
+
+    fun battleWaterLevel(battleType: BattleType, biome: BattleBiome): Float =
+        if (battleType != BattleType.TOURNAMENT &&
+            battleType != BattleType.SIEGE_ASSAULT &&
+            battleType != BattleType.SIEGE_DEFENSE &&
+            biome == BattleBiome.COASTAL_RIVER
+        ) 1.65f else -99f
 
     private val campaignBedLut: FloatArray by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         val stride = CAMP_COLS + 1
@@ -93,10 +139,27 @@ object WorldMath {
         listOf(1685f to 2095f, 1740f to 1980f, 1782f to 1875f, 1745f to 1780f, 1710f to 1710f)
     )
 
+    private val riverBounds: Array<FloatArray> = Array(riverPolylines.size) { rIdx ->
+        val pts = riverPolylines[rIdx]
+        var minX = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var minZ = Float.MAX_VALUE
+        var maxZ = -Float.MAX_VALUE
+        for ((px, pz) in pts) {
+            if (px < minX) minX = px
+            if (px > maxX) maxX = px
+            if (pz < minZ) minZ = pz
+            if (pz > maxZ) maxZ = pz
+        }
+        floatArrayOf(minX - 40f, maxX + 40f, minZ - 40f, maxZ + 40f)
+    }
+
     private fun distanceToRiver(x: Float, z: Float): Float {
         var minD2 = 9999f * 9999f
-        val meander = sin(x * 0.022f + z * 0.017f) * 7.5f
-        for (river in riverPolylines) {
+        for (rIdx in riverPolylines.indices) {
+            val b = riverBounds[rIdx]
+            if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) continue
+            val river = riverPolylines[rIdx]
             for (i in 0 until river.lastIndex) {
                 val (x1, z1) = river[i]
                 val (x2, z2) = river[i + 1]
@@ -111,6 +174,7 @@ object WorldMath {
                 if (d2 < minD2) minD2 = d2
             }
         }
+        val meander = sin(x * 0.022f + z * 0.017f) * 7.5f
         return (sqrt(minD2) + meander * 0.45f).coerceAtLeast(0f)
     }
 
@@ -195,9 +259,18 @@ object WorldMath {
         return h
     }
 
-    private fun getOrBuildBattleGrid(battleType: BattleType, arenaW: Float, arenaH: Float): BattleHeightGrid {
-        val key = BattleGridKey(battleType, arenaW, arenaH)
+    private fun getOrBuildBattleGrid(
+        battleType: BattleType,
+        arenaW: Float,
+        arenaH: Float,
+        biome: BattleBiome,
+        terrainSeed: Int
+    ): BattleHeightGrid {
+        val key = BattleGridKey(battleType, arenaW, arenaH, biome, terrainSeed)
         battleHeightGrids[key]?.let { return it }
+        if (battleHeightGrids.size > 12) {
+            battleHeightGrids.clear()
+        }
         val dx = arenaW / BATTLE_COLS
         val dz = arenaH / BATTLE_ROWS
         val stride = BATTLE_COLS + 1
@@ -206,7 +279,7 @@ object WorldMath {
             val z = iz * dz
             val rowOff = iz * stride
             for (ix in 0..BATTLE_COLS) {
-                data[rowOff + ix] = battleTerrainHeightExact(battleType, ix * dx, z, arenaW, arenaH)
+                data[rowOff + ix] = battleTerrainHeightExact(battleType, ix * dx, z, arenaW, arenaH, biome, terrainSeed)
             }
         }
         val built = BattleHeightGrid(arenaW, arenaH, dx, dz, data)
@@ -219,9 +292,11 @@ object WorldMath {
         x: Float,
         z: Float,
         arenaW: Float,
-        arenaH: Float
+        arenaH: Float,
+        biome: BattleBiome = BattleBiome.PLAINS,
+        terrainSeed: Int = 0
     ): Float {
-        val grid = getOrBuildBattleGrid(battleType, arenaW, arenaH)
+        val grid = getOrBuildBattleGrid(battleType, arenaW, arenaH, biome, terrainSeed)
         val fx = (x / grid.dx).coerceIn(0f, BATTLE_COLS - 0.0001f)
         val fz = (z / grid.dz).coerceIn(0f, BATTLE_ROWS - 0.0001f)
         val ix = fx.toInt().coerceIn(0, BATTLE_COLS - 1)
@@ -244,8 +319,14 @@ object WorldMath {
         x: Float,
         z: Float,
         arenaW: Float,
-        arenaH: Float
+        arenaH: Float,
+        biome: BattleBiome = BattleBiome.PLAINS,
+        terrainSeed: Int = 0
     ): Float {
+        val p1 = ((terrainSeed and 0xFF) / 255f) * 6.283f
+        val p2 = (((terrainSeed ushr 8) and 0xFF) / 255f) * 6.283f
+        val nx = (x - arenaW * 0.5f) / 480f
+        val nz = (z - arenaH * 0.5f) / 340f
         return when (battleType) {
             BattleType.TOURNAMENT -> {
                 val cx = arenaW * 0.5f
@@ -255,29 +336,72 @@ object WorldMath {
             }
             BattleType.SIEGE_ASSAULT, BattleType.SIEGE_DEFENSE -> {
                 val wallZ = arenaH * 0.36f
-                val ridge = sin(x * 0.0065f) * 2.6f + cos(z * 0.0085f) * 1.6f
+                val ridge = sin(x * 0.0065f + p1 * 0.25f) * 2.4f + cos(z * 0.0085f + p2 * 0.25f) * 1.5f
                 val hillSlope = if (z < wallZ) {
-                    14.5f
+                    15.5f
                 } else {
-                    val t = ((wallZ + 440f - z) / 440f).coerceIn(0f, 1f)
-                    t * t * (3f - 2f * t) * 14.5f
+                    val t = ((wallZ + 460f - z) / 460f).coerceIn(0f, 1f)
+                    t * t * (3f - 2f * t) * 15.5f
                 }
-                (hillSlope + ridge * 0.45f).coerceIn(0f, 22f)
+                (hillSlope + ridge * 0.40f).coerceIn(0f, 22f)
             }
             BattleType.BANDIT_AMBUSH -> {
-                val valley = sin(x * 0.0058f) * cos(z * 0.0062f) * 7.2f +
-                    sin((x + z) * 0.0085f) * 2.6f
-                val dz = (z - arenaH * 0.5f) / 340f
-                val flatten = exp(-(dz * dz))
-                (valley * (1.0f - flatten * 0.45f) + 3.2f).coerceIn(-2f, 22f)
+                val valley = sin(x * 0.0058f + p1) * cos(z * 0.0062f + p2) * 8.2f +
+                    sin((x + z) * 0.0085f + p1 * 0.5f) * 3.1f
+                val flatten = exp(-(nz * nz))
+                val bankBoost = if (biome == BattleBiome.HIGHLANDS) 5.2f else 0f
+                (valley * (1.0f - flatten * 0.42f) + 3.4f + bankBoost * abs(nx).coerceIn(0f, 1.4f)).coerceIn(-2f, 26f)
             }
-            BattleType.FIELD_BATTLE -> {
-                val hills = sin(x * 0.0044f + 0.4f) * cos(z * 0.0048f) * 8.4f +
-                    cos(x * 0.0082f - z * 0.0054f) * 3.1f
-                val dx = (x - arenaW * 0.5f) / 480f
-                val dz = (z - arenaH * 0.5f) / 340f
-                val centerFlatten = exp(-(dx * dx) - (dz * dz))
-                (hills * (1.0f - centerFlatten * 0.52f) + 3.0f).coerceIn(-1.5f, 24f)
+            BattleType.FIELD_BATTLE -> when (biome) {
+                BattleBiome.COASTAL_RIVER -> {
+                    val riverCenter = arenaH * 0.50f + sin(x * 0.0038f + p1) * 110f
+                    val rd = abs(z - riverCenter)
+                    val channel = if (rd < 98f) {
+                        val t = (1f - rd / 98f).coerceIn(0f, 1f)
+                        -2.9f * t * t * (3f - 2f * t)
+                    } else 0f
+                    val bank = sin(x * 0.0046f + p2) * cos(z * 0.0042f) * 5.8f +
+                        (1f - exp(-((rd - 165f) / 140f).pow(2))) * 4.2f
+                    (3.4f + bank + channel).coerceIn(-1.2f, 22f)
+                }
+                BattleBiome.HIGHLANDS -> {
+                    val ridgeZ = arenaH * (0.34f + ((terrainSeed and 15) / 15f) * 0.28f)
+                    val crest = exp(-((z - ridgeZ) / 210f).pow(2)) * 13.5f
+                    val crags = sin(x * 0.0052f + p1) * cos(z * 0.0056f + p2) * 8.6f +
+                        abs(sin(x * 0.011f - z * 0.009f + p1)) * 4.4f
+                    (2.8f + crest + crags * 0.72f).coerceIn(0f, 30f)
+                }
+                BattleBiome.DESERT -> {
+                    val dune1 = abs(sin((x * 0.0036f + z * 0.0022f) + p1)) * 9.5f
+                    val dune2 = cos((x * 0.0068f - z * 0.0048f) + p2) * 3.4f
+                    val flank = (nx * nx) * 3.8f
+                    (1.5f + dune1 + dune2 + flank).coerceIn(0f, 24f)
+                }
+                BattleBiome.SNOW_TUNDRA -> {
+                    val drift = sin(x * 0.0048f + p1) * cos(z * 0.0050f + p2) * 7.8f +
+                        sin(x * 0.0092f + p2) * 2.9f
+                    val shoulder = ((abs(nx) - 0.55f).coerceAtLeast(0f)) * 9.2f
+                    (3.2f + drift + shoulder).coerceIn(0f, 26f)
+                }
+                BattleBiome.FOREST -> {
+                    val knoll = sin(x * 0.0055f + p1) * cos(z * 0.0052f + p2) * 7.4f +
+                        cos(x * 0.0098f + z * 0.0064f + p1) * 3.4f
+                    val centerOpen = exp(-(nx * nx * 0.8f + nz * nz * 0.9f))
+                    (3.0f + knoll * (1f - centerOpen * 0.38f)).coerceIn(0f, 22f)
+                }
+                BattleBiome.STEPPE -> {
+                    val swell = sin(x * 0.0028f + p1) * cos(z * 0.0032f + p2) * 4.4f +
+                        cos(x * 0.0062f - z * 0.0040f + p2) * 1.4f
+                    (2.8f + swell).coerceIn(0.5f, 14f)
+                }
+                BattleBiome.PLAINS -> {
+                    val crestX = arenaW * (0.28f + ((terrainSeed and 15) / 15f) * 0.44f)
+                    val crestZ = arenaH * (0.36f + (((terrainSeed ushr 4) and 15) / 15f) * 0.28f)
+                    val strategicHill = exp(-(((x - crestX) / 340f).pow(2) + ((z - crestZ) / 210f).pow(2))) * 8.2f
+                    val hills = sin(x * 0.0044f + p1) * cos(z * 0.0048f + p2) * 6.8f +
+                        cos(x * 0.0082f - z * 0.0054f + p1) * 2.4f
+                    (hills + strategicHill + 2.8f).coerceIn(-0.5f, 24f)
+                }
             }
         }
     }

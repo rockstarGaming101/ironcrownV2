@@ -199,12 +199,12 @@ object WorldCatalog {
 
     val companions: List<CompanionHero> = listOf(
         CompanionHero("cmp_aldric", "Aldric", "the Surgeon", CultureId.EMPIRE, "Former legionary medic. Cuts troop fatalities & bolsters Infantry.", 4, 26, 22, 125, 0, 4, 0, 1, 650, 12, "emp_epicrotea", TroopFormation.INFANTRY, false, "I tended bleeding legionaries after Pendraic while nobles argued over spoils. Since then I vowed no brave soldier should die from a dirty bandage.", "A captain who spares the wounded earns twice the loyalty of one who only counts swords.", "Compassionate"),
-        CompanionHero("cmp_lucia", "Lucia", "of Lycaron", CultureId.EMPIRE, "Imperial tactician & siege captain who sharpens Palatine crossbows.", 5, 30, 22, 125, 1, 1, 1, 3, 760, 15, "emp_lycaron", TroopFormation.ARCHERS, false, "My father commanded siege engines along the northern marches until Senate intrigue stripped our estate. I keep his range tables stitched inside my coat.", "Imperial lords mistake pomp for discipline. Give me steady arbalests over gilded cloaks any day.", "Disciplined"),
+        CompanionHero("cmp_lucia", "Lucia", "of Lycaron", CultureId.EMPIRE, "Imperial tactician & siege captain who sharpens Palatine crossbows.", 5, 30, 22, 125, 1, 1, 1, 3, 760, 15, "emp_lycaron", TroopFormation.ARCHERS, false, "My father commanded siege engines along the northern marches until Senate intrigue stripped our estate. I keep his range tables stitched inside my coat.", "Imperial chiefs mistake pomp for discipline. Give me steady arbalests over gilded cloaks any day.", "Disciplined"),
         CompanionHero("cmp_kara", "Kara", "Sharp-Eye", CultureId.BATTANIA, "Highland Fiann tracker who spots ambushes & rallies bowmen.", 5, 32, 18, 120, 1, 0, 0, 3, 780, 14, "bat_marunath", TroopFormation.ARCHERS, false, "I grew up tracking white stags in misty valleys before warbands burned our hunting lodges. No scout slips past my bowshot.", "Flatland knights thunder in iron, yet fall in quiet ravines. Watch the treelines before trusting any truce.", "Observant"),
         CompanionHero("cmp_finn", "Finn", "Oak-Cleaver", CultureId.BATTANIA, "Fearless falxman war-chief leading Highland shieldbreakers.", 5, 36, 24, 138, 2, 0, 0, 2, 820, 15, "bat_car_banseth", TroopFormation.INFANTRY, false, "Twice I broke an Imperial testudo with a two-handed falx, and twice my kin paid in blood. Now I hire only with leaders who march in the van.", "A warband smells cowardice faster than smoke. Stand in front and they will follow you through stone gates.", "Fierce"),
         CompanionHero("cmp_boran", "Boran", "Ironhand", CultureId.STYRGJA, "Shieldwall veteran who inspires raw recruits and holds the line.", 5, 34, 26, 140, 3, 0, 0, 1, 820, 15, "sty_balgard", TroopFormation.INFANTRY, false, "I held a frozen bridge with twelve huscarls for three days until my shield shattered. Coin fades, but steel brothers remember who stood firm.", "Sturgian princes bicker over furs and silver while raiders winter on our coasts. A strong banner is sorely needed.", "Stalwart"),
         CompanionHero("cmp_astrid", "Astrid", "Shieldmaiden", CultureId.STYRGJA, "Northern raider captain skilled in flanking huscarl charges.", 5, 35, 25, 135, 2, 1, 0, 2, 840, 16, "sty_omor", TroopFormation.CAVALRY, false, "My brother drowned on a winter raid, leaving me his longship axe and debts. I rode south seeking fair wages and honest battle.", "Treat your camp followers poorly and half the host will melt before frost. Pay well and keep grain wagons full.", "Bold"),
-        CompanionHero("cmp_zaid", "Zaid", "the Quartermaster", CultureId.ASARAI, "Merchant prince turned warband steward & caravan commander.", 4, 24, 18, 115, 1, 1, 4, 0, 700, 12, "asa_quyazz", TroopFormation.ARCHERS, false, "Salt pirates sank my third trading dhow off Quyaz. I traded silk ledgers for supply manifests and never missed a payroll since.", "Great lords boast of blades, yet lose whole campaigns when the oat sacks run dry. Guard the treasury first.", "Prudent"),
+        CompanionHero("cmp_zaid", "Zaid", "the Quartermaster", CultureId.ASARAI, "Merchant prince turned warband steward & caravan commander.", 4, 24, 18, 115, 1, 1, 4, 0, 700, 12, "asa_quyazz", TroopFormation.ARCHERS, false, "Salt pirates sank my third trading dhow off Quyaz. I traded silk ledgers for supply manifests and never missed a payroll since.", "Great chiefs boast of blades, yet lose whole campaigns when the oat sacks run dry. Guard the treasury first.", "Prudent"),
         CompanionHero("cmp_tariq", "Tariq", "Sand-Lancer", CultureId.ASARAI, "Mamluke cavalry master of the Nahasa Oasis.", 6, 36, 28, 142, 2, 0, 1, 2, 920, 17, "asa_sanala", TroopFormation.CAVALRY, false, "Trained from boyhood in the Sultan's horse-yards, I left when court sycophants bought promotions over seasoned riders.", "Speed wins the desert and the plain alike. Never spend heavy horse on a spear wall without softening it first.", "Chivalrous"),
         CompanionHero("cmp_temur", "Temur", "Wind-Rider", CultureId.KHUZAAR, "Horse archer champion of the eastern steppe.", 5, 32, 22, 125, 1, 0, 1, 2, 850, 16, "khu_makeb", TroopFormation.HORSE_ARCHERS, false, "My clan lost grazing pastures in a blood feud under Monchug's gaze. Now the saddle is my only tent and the horizon my border.", "Walled towns breed soft legs and loud boasts. Yet even steppe khans need silver for bowstrings and mail.", "Restless"),
         CompanionHero("cmp_noyan", "Batu", "the Hawk", CultureId.KHUZAAR, "Ruthless steppe outrider commander for flanking maneuvers.", 6, 35, 24, 132, 2, 0, 0, 3, 900, 17, "khu_baltakhand", TroopFormation.HORSE_ARCHERS, false, "I burned three caravan camps before twenty winters, then watched my own brothers fall in an ambush. Now I plan every ride twice.", "Do not spare defeated foes who keep their pride intact—take hostages or break their purse.", "Calculating"),
@@ -270,7 +270,7 @@ object WorldCatalog {
             homeTownId = startTownId,
             specialty = specialty,
             personalStory = "When slavers burned our parents' homestead, we swore by blood to recover ${sisterNameForCulture(culture)} and rebuild our house name from nothing.",
-            opinionLine = "Every step we take must build our renown before proud lords will heed us.",
+            opinionLine = "Every step we take must build our renown before proud chiefs will heed us.",
             personalityTag = "Loyal Kin"
         )
     }
@@ -312,7 +312,7 @@ object WorldCatalog {
             "Kingdoms talk of noble bloodlines, yet in battle a sharp spear cares little for titles.",
             "A captain who balances wages, grain, and boldness can carve a realm out of chaos.",
             "Never marry into a proud house empty-handed—they respect renown, land, and silver first.",
-            "Lords rest behind stone walls while mercenaries bleed on the roads; choose allies wisely."
+            "Chiefs rest behind stone walls while mercenaries bleed on the roads; choose allies wisely."
         )
         val tags = listOf("Honorable", "Pragmatic", "Brave", "Shrewd")
         val formations = TroopFormation.entries
@@ -599,7 +599,7 @@ object WorldCatalog {
             campaignName = campaignName,
             day = 1,
             hourOfDay = 8f,
-            isPaused = true,
+            isPaused = false,
             timeSpeed = 1,
             playerX = spawnX,
             playerY = spawnY,

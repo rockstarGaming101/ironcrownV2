@@ -1,9 +1,10 @@
 package com.example
 
-import android.os.Build
+import android.graphics.Color
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
@@ -46,9 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -70,8 +69,12 @@ import com.example.ui.viewmodel.GameViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        configureLandscapeGamingWindow()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applyImmersiveMode()
         setContent {
             IroncrownTheme {
                 IroncrownApp()
@@ -79,49 +82,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) {
-            val barsVisible = ViewCompat.getRootWindowInsets(window.decorView)
-                ?.isVisible(WindowInsetsCompat.Type.systemBars()) != false
-            if (barsVisible) {
-                WindowCompat.getInsetsController(window, window.decorView).apply {
-                    hide(WindowInsetsCompat.Type.systemBars())
-                    systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                }
-            }
+    private fun applyImmersiveMode() {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
         }
     }
 
-    @Suppress("DEPRECATION")
-    private fun configureLandscapeGamingWindow() {
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay
-        val preferredModeId = activeDisplay?.let { disp ->
-            val currentMode = disp.mode
-            val mode60Hz = disp.supportedModes
-                .filter {
-                    it.physicalWidth == currentMode.physicalWidth &&
-                        it.physicalHeight == currentMode.physicalHeight
-                }
-                .minByOrNull { kotlin.math.abs(it.refreshRate - 60f) }
-            if (mode60Hz != null && mode60Hz.modeId != currentMode.modeId) mode60Hz.modeId else null
-        }
+    private var hasSeenInitialFocus = false
 
-        window.attributes = window.attributes.apply {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
-            // Lock refresh rate strictly to 60 Hz for consistent frame pacing and thermals on mobile GPUs
-            preferredRefreshRate = 60f
-            if (preferredModeId != null) {
-                preferredDisplayModeId = preferredModeId
-            }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus || isFinishing || isDestroyed) return
+        if (!hasSeenInitialFocus) {
+            hasSeenInitialFocus = true
+            return
         }
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        val rootInsets = ViewCompat.getRootWindowInsets(window.decorView) ?: return
+        val barsVisible = rootInsets.isVisible(WindowInsetsCompat.Type.navigationBars()) ||
+            rootInsets.isVisible(WindowInsetsCompat.Type.statusBars())
+        if (barsVisible) {
+            applyImmersiveMode()
         }
     }
 }
@@ -264,7 +246,8 @@ fun IroncrownApp(viewModel: GameViewModel = viewModel()) {
                         onSwearVassal = viewModel::swearVassalage,
                         onTalkToNoble = { viewModel.openConversationWithNoble(it) },
                         onAcceptNotableQuest = viewModel::acceptQuestFromNotable,
-                        onTalkToCompanion = viewModel::openConversationWithCompanion
+                        onTalkToCompanion = viewModel::openConversationWithCompanion,
+                        onToggleRestInSettlement = viewModel::toggleRestInSettlement
                     )
 
                     val prof = uiState.activeProfession
@@ -523,8 +506,6 @@ private fun IncomingMarriageProposalDialog(
 ) {
     val noble = campaign.nobles.firstOrNull { it.id == proposal.proposerNobleId }
     val fac = campaign.factions.firstOrNull { it.id == proposal.factionId }
-    val portraitRes = if (noble != null) noblePortraitRes(noble)
-    else cultureNpcPortraitRes(fac?.culture ?: CultureId.EMPIRE, isFemale = !campaign.hero.isFemale, age = proposal.age)
 
     AlertDialog(
         onDismissRequest = onDecline,
@@ -532,21 +513,35 @@ private fun IncomingMarriageProposalDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Favorite, contentDescription = null, tint = CrimsonBanner)
-                Text("Noble Marriage Proposal", color = PaleGold)
+                Text("Noble marriage proposal", color = PaleGold)
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Image(
-                        painter = painterResource(id = portraitRes),
-                        contentDescription = proposal.proposerName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(1.5.dp, BurnishedGold, RoundedCornerShape(10.dp))
-                    )
+                    if (noble != null) {
+                        LowPolyNoblePortrait(
+                            noble = noble,
+                            bannerColorHex = fac?.colorHex,
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.5.dp, BurnishedGold, RoundedCornerShape(10.dp))
+                        )
+                    } else {
+                        LowPolyPortrait(
+                            culture = fac?.culture ?: CultureId.EMPIRE,
+                            isFemale = !campaign.hero.isFemale,
+                            age = proposal.age,
+                            seed = proposal.proposerName.hashCode(),
+                            contentDescription = proposal.proposerName,
+                            bannerColorHex = fac?.colorHex,
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.5.dp, BurnishedGold, RoundedCornerShape(10.dp))
+                        )
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             "${proposal.proposerTitle} ${proposal.proposerName} (${proposal.age}y)",
@@ -559,7 +554,7 @@ private fun IncomingMarriageProposalDialog(
                             color = AgedScroll
                         )
                         if (proposal.isWidowed) {
-                            Text("Widowed Noble", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
+                            Text("Widowed noble", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
                         }
                     }
                 }
@@ -576,7 +571,7 @@ private fun IncomingMarriageProposalDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner, contentColor = PaleGold),
                 modifier = Modifier.testTag("accept_marriage_proposal_button")
             ) {
-                Text("Wed at Church (+${proposal.dowryOffered}g)")
+                Text("Wed at church (+${proposal.dowryOffered}g)")
             }
         },
         dismissButton = {
@@ -603,16 +598,18 @@ private fun ChurchWeddingDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Favorite, contentDescription = null, tint = BurnishedGold)
-                Text("Bells at the Church", color = PaleGold)
+                Text("Bells at the church", color = PaleGold)
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (spouse != null) {
-                    Image(
-                        painter = painterResource(id = cultureNpcPortraitRes(spouse.culture, spouse.isFemale, spouse.age)),
+                    LowPolyPortrait(
+                        culture = spouse.culture,
+                        isFemale = spouse.isFemale,
+                        age = spouse.age,
+                        seed = spouse.name.hashCode(),
                         contentDescription = spouse.name,
-                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(64.dp)
                             .clip(RoundedCornerShape(10.dp))

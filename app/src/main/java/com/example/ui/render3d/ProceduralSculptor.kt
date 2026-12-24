@@ -70,9 +70,17 @@ fun isSameValidGlContext(ownerContext: EGLContext?): Boolean {
 data class MeshHandle(
     var vaoId: Int,
     var vboId: Int,
-    val indexCount: Int
+    var indexCount: Int
 ) {
-    private val ownerContext: EGLContext = EGL14.eglGetCurrentContext()
+    private var ownerContext: EGLContext =
+        if (vaoId != 0) EGL14.eglGetCurrentContext() else EGL14.EGL_NO_CONTEXT
+
+    fun populateFrom(other: MeshHandle) {
+        vaoId = other.vaoId
+        vboId = other.vboId
+        indexCount = other.indexCount
+        ownerContext = other.ownerContext
+    }
 
     fun release() {
         if (isSameValidGlContext(ownerContext)) {
@@ -85,6 +93,12 @@ data class MeshHandle(
         }
         vboId = 0
         vaoId = 0
+        indexCount = 0
+        ownerContext = EGL14.EGL_NO_CONTEXT
+    }
+
+    companion object {
+        fun empty(): MeshHandle = MeshHandle(0, 0, 0)
     }
 }
 
@@ -1104,6 +1118,7 @@ class InstanceBatch(initialCapacity: Int = 512) {
     private var vboId: Int = 0
     private var vboCapacityFloats: Int = 0
     private var ownerContext: EGLContext = EGL14.EGL_NO_CONTEXT
+    private var uploadedForFrame = false
     var count: Int = 0
         private set
 
@@ -1111,10 +1126,12 @@ class InstanceBatch(initialCapacity: Int = 512) {
         vboId = 0
         vboCapacityFloats = 0
         ownerContext = EGL14.EGL_NO_CONTEXT
+        uploadedForFrame = false
     }
 
     fun clear() {
         count = 0
+        uploadedForFrame = false
     }
 
     fun add(
@@ -1145,12 +1162,37 @@ class InstanceBatch(initialCapacity: Int = 512) {
         count++
     }
 
+    fun addMatrix(
+        modelMat: FloatArray,
+        tintR: Float = 1f, tintG: Float = 1f, tintB: Float = 1f, tintBlend: Float = 0f,
+        hitFlash: Float = 0f, rimGlow: Float = 0f, windPhase: Float = 0f, alphaFlag: Float = 0f
+    ) {
+        val needed = (count + 1) * 24
+        if (needed > data.size) {
+            val newCap = max(data.size * 2, needed)
+            data = data.copyOf(newCap)
+            buffer = ByteBuffer.allocateDirect(newCap * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        }
+        val base = count * 24
+        modelMat.copyInto(data, base, 0, 16)
+        data[base + 16] = tintR
+        data[base + 17] = tintG
+        data[base + 18] = tintB
+        data[base + 19] = tintBlend
+        data[base + 20] = hitFlash
+        data[base + 21] = rimGlow
+        data[base + 22] = windPhase
+        data[base + 23] = alphaFlag
+        count++
+    }
+
     fun drawInstanced(mesh: MeshHandle, includeColorAndFx: Boolean = true) {
         if (count == 0 || mesh.vaoId == 0 || mesh.indexCount <= 0) return
         if (vboId != 0 && !isSameValidGlContext(ownerContext)) {
             vboId = 0
             vboCapacityFloats = 0
             ownerContext = EGL14.EGL_NO_CONTEXT
+            uploadedForFrame = false
         }
         if (vboId == 0) {
             val ids = IntArray(1)
@@ -1159,19 +1201,24 @@ class InstanceBatch(initialCapacity: Int = 512) {
             if (vboId == 0) return
             vboCapacityFloats = 0
             ownerContext = EGL14.eglGetCurrentContext()
+            uploadedForFrame = false
         }
         val floatCount = count * 24
-        buffer.clear()
-        buffer.put(data, 0, floatCount)
-        buffer.position(0)
 
         GLES30.glBindVertexArray(mesh.vaoId)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboId)
-        if (vboCapacityFloats < data.size) {
-            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, data.size * 4, null, GLES30.GL_STREAM_DRAW)
+        if (!uploadedForFrame) {
+            buffer.clear()
+            buffer.put(data, 0, floatCount)
+            buffer.position(0)
+            // Orphan the GL_STREAM_DRAW storage before writing so tiled mobile GPUs never stall
+            // waiting on the previous frame's in-flight draw of this VBO.
+            val capBytes = data.size * 4
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, capBytes, null, GLES30.GL_STREAM_DRAW)
             vboCapacityFloats = data.size
+            GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, floatCount * 4, buffer)
+            uploadedForFrame = true
         }
-        GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, floatCount * 4, buffer)
 
         val stride = 24 * 4
         for (col in 0 until 4) {
@@ -1290,8 +1337,6 @@ class AdrenoMsaaConfigChooser : GLSurfaceView.EGLConfigChooser {
                 EGL10.EGL_ALPHA_SIZE, 8,
                 EGL10.EGL_DEPTH_SIZE, 24,
                 EGL10.EGL_RENDERABLE_TYPE, 0x0040,
-                EGL10.EGL_SAMPLE_BUFFERS, 1,
-                EGL10.EGL_SAMPLES, 2,
                 EGL10.EGL_NONE
             ),
             intArrayOf(
@@ -1301,6 +1346,8 @@ class AdrenoMsaaConfigChooser : GLSurfaceView.EGLConfigChooser {
                 EGL10.EGL_ALPHA_SIZE, 8,
                 EGL10.EGL_DEPTH_SIZE, 24,
                 EGL10.EGL_RENDERABLE_TYPE, 0x0040,
+                EGL10.EGL_SAMPLE_BUFFERS, 1,
+                EGL10.EGL_SAMPLES, 2,
                 EGL10.EGL_NONE
             ),
             intArrayOf(
@@ -1326,7 +1373,19 @@ class AdrenoMsaaConfigChooser : GLSurfaceView.EGLConfigChooser {
 }
 
 fun SurfaceHolder.lock60HzFrameRate() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        try {
+            val s: Surface = surface
+            if (s.isValid) {
+                s.setFrameRate(
+                    60f,
+                    Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
+                )
+            }
+        } catch (_: Throwable) {
+        }
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         try {
             val s: Surface = surface
             if (s.isValid) {

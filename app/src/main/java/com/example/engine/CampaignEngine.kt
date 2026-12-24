@@ -3,6 +3,7 @@ package com.example.engine
 import com.example.data.CalradiaNavGraph
 import com.example.data.WorldCatalog
 import com.example.model.*
+import com.example.ui.render3d.WorldMath
 import kotlin.math.*
 import kotlin.random.Random
 
@@ -27,21 +28,21 @@ object CampaignEngine {
     )
 
     fun fameTierInfo(fame: Int): FameTierInfo = when {
-        fame >= 1250 -> FameTierInfo(5, "Living Sovereign", 1250, 2500, 35, 3, 25, 900)
-        fame >= 700 -> FameTierInfo(4, "Legend of Calradia", 700, 1250, 24, 2, 18, 600)
-        fame >= 350 -> FameTierInfo(3, "Hero of the Realm", 350, 700, 16, 2, 12, 400)
-        fame >= 160 -> FameTierInfo(2, "Renowned Warlord", 160, 350, 10, 1, 7, 250)
-        fame >= 60 -> FameTierInfo(1, "Noted Captain", 60, 160, 5, 1, 3, 120)
-        else -> FameTierInfo(0, "Unknown Wanderer", 0, 60, 0, 0, 0, 0)
+        fame >= 1250 -> FameTierInfo(5, "Living sovereign", 1250, 2500, 35, 3, 25, 900)
+        fame >= 700 -> FameTierInfo(4, "Legend of calradia", 700, 1250, 24, 2, 18, 600)
+        fame >= 350 -> FameTierInfo(3, "Hero of the realm", 350, 700, 16, 2, 12, 400)
+        fame >= 160 -> FameTierInfo(2, "Renowned warchief", 160, 350, 10, 1, 7, 250)
+        fame >= 60 -> FameTierInfo(1, "Noted captain", 60, 160, 5, 1, 3, 120)
+        else -> FameTierInfo(0, "Unknown wanderer", 0, 60, 0, 0, 0, 0)
     }
 
     fun fameRankTitle(fame: Int): String = fameTierInfo(fame).rankTitle
 
     fun vassalRankTitle(merit: Int): String = when {
-        merit >= 150 -> "High Warchief"
-        merit >= 75 -> "Shield-Captain"
+        merit >= 150 -> "High warchief"
+        merit >= 75 -> "Shield-captain"
         merit >= 25 -> "Banneret"
-        else -> "Sworn Retainer"
+        else -> "Sworn retainer"
     }
 
     fun maxCompanionLimit(state: CampaignState): Int =
@@ -182,10 +183,10 @@ object CampaignEngine {
     )
 
     fun stepCampaign(state: CampaignState, deltaSeconds: Float): SimulationStepResult {
-        if (state.isPaused || !state.hero.alive) return SimulationStepResult(state)
+        if (state.isPaused || !state.hero.alive || !deltaSeconds.isFinite() || deltaSeconds <= 0f) return SimulationStepResult(state)
 
-        // Realistic Bannerlord travel pace: crossing Calradia takes ~4 to 7 in-game days
-        val simHours = deltaSeconds * 0.72f * state.timeSpeed
+        // Slow, atmospheric Bannerlord-paced day/night cycle (~2m50s per full day at 1x, ~57s at 3x)
+        val simHours = deltaSeconds * 0.14f * state.timeSpeed
         var nextHour = state.hourOfDay + simHours
         var nextDay = state.day
         var crossedDay = false
@@ -255,7 +256,8 @@ object CampaignEngine {
                 if (BannerlordProgressionEngine.hasPerk(state.hero, "perk_sct_pathfinder")) 1.35f else 1.25f
             } else 1.0f
             val effectiveSpeed = calculateMapSpeed(state) * nightMult * roadMult
-            val moveDist = effectiveSpeed * (simHours / 2.25f)
+            // Realistic Bannerlord pacing across the 3200x2160 Calradia map
+            val moveDist = effectiveSpeed * (simHours / 3.4f)
 
             if (dist <= moveDist.coerceAtLeast(1.6f) && (waypoints.isNotEmpty() || dist <= 6f)) {
                 val (safeX, safeY) = CalradiaNavGraph.clampToNearestLand(gx, gy)
@@ -451,7 +453,9 @@ object CampaignEngine {
                         enemyTotalPower = calculatePartyPower(engagedParty.troops),
                         playerTotalPower = calculatePartyPower(state.playerTroops) + calculateHeroPower(state.hero, state.forgedWeapons) + allyPower,
                         alliedTroops = allyTroops,
-                        alliedLordNames = allyNames
+                        alliedLordNames = allyNames,
+                        biome = WorldMath.resolveBattleBiome(px, py),
+                        terrainSeed = WorldMath.terrainSeedForLocation(px, py)
                     )
                 } else if (!hostile && engagedParty.id == targetPartyId) {
                     arrivedPartyId = engagedParty.id
@@ -470,7 +474,7 @@ object CampaignEngine {
         var intermediateState = state.copy(
             day = nextDay,
             hourOfDay = nextHour,
-            isPaused = if (encounteredBriefing != null || arrivedSettlementId != null || arrivedPartyId != null) true else state.isPaused,
+            isPaused = if (encounteredBriefing != null || arrivedSettlementId != null) true else state.isPaused,
             playerX = px.coerceIn(40f, WorldCatalog.MAP_WIDTH - 40f),
             playerY = py.coerceIn(40f, WorldCatalog.MAP_HEIGHT - 40f),
             targetX = tx,
@@ -943,7 +947,7 @@ object CampaignEngine {
                                     val dx2 = destX2 - party.x
                                     val dy2 = destY2 - party.y
                                     val dist2 = hypot(dx2, dy2)
-                                    val step2 = party.speed * (simHours / 2.5f)
+                                    val step2 = party.speed * (simHours / 3.8f)
                                     val (nx2, ny2) = if (dist2 > 36f) {
                                         CalradiaNavGraph.stepLandSafe(party.x, party.y, (dx2 / dist2) * min(step2, dist2), (dy2 / dist2) * min(step2, dist2))
                                     } else party.x to party.y
@@ -1193,7 +1197,7 @@ object CampaignEngine {
         val dx = destX - party.x
         val dy = destY - party.y
         val dist = hypot(dx, dy)
-        val step = party.speed * (simHours / 2.5f)
+        val step = party.speed * (simHours / 3.8f)
         val (nx, ny) = if (dist > 2f) {
             val sx = (dx / dist) * min(step, dist)
             val sy = (dy / dist) * min(step, dist)
@@ -2832,7 +2836,9 @@ object CampaignEngine {
                 enemyFactionId = party.factionId,
                 enemyTroops = party.troops,
                 enemyTotalPower = calculatePartyPower(party.troops),
-                playerTotalPower = calculatePartyPower(state.playerTroops) + calculateHeroPower(state.hero)
+                playerTotalPower = calculatePartyPower(state.playerTroops) + calculateHeroPower(state.hero),
+                biome = WorldMath.resolveBattleBiome(party.x, party.y),
+                terrainSeed = WorldMath.terrainSeedForLocation(party.x, party.y)
             )
             return CaravanExtortOutcome(
                 state = hostileState.copy(isPaused = true),

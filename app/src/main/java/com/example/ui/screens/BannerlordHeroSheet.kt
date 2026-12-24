@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,12 +15,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.audio.SoundManager
 import com.example.data.BannerlordRpgCatalog
 import com.example.data.WorldCatalog
@@ -54,10 +50,13 @@ fun BannerlordHeroSheet(
         item {
             WarPanelCard(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Image(
-                        painter = painterResource(id = cultureNpcPortraitRes(hero.culture, hero.isFemale, hero.age)),
+                    LowPolyPortrait(
+                        culture = hero.culture,
+                        isFemale = hero.isFemale,
+                        age = hero.age,
+                        seed = hero.name.hashCode(),
                         contentDescription = hero.name,
-                        contentScale = ContentScale.Crop,
+                        isProtagonist = true,
                         modifier = Modifier
                             .size(64.dp)
                             .clip(RoundedCornerShape(10.dp))
@@ -132,7 +131,7 @@ fun BannerlordHeroSheet(
 
         // 3. Bannerlord 6 Attributes Selector Bar + Skills & Perks
         item {
-            Text("ATTRIBUTES & 18 SKILLS (TAP TO INSPECT)", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+            Text("Attributes & 18 skills (tap to inspect)", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
         }
 
         items(BannerAttribute.entries, key = { it.name }) { attr ->
@@ -283,7 +282,7 @@ fun BannerlordHeroSheet(
 
         // 4. Owned Wargear & Mount
         item {
-            Text("OWNED WARGEAR & MOUNT", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+            Text("Owned wargear & mount", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
         }
 
         items(campaign.ownedEquipmentIds.distinct(), key = { it }) { eqId ->

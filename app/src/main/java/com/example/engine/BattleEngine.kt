@@ -253,9 +253,9 @@ object BattleEngine {
 
         val heroMounted = mount != null && briefing.battleType != BattleType.TOURNAMENT && !isDefense
         val heroSpeed = if (mount != null && briefing.battleType != BattleType.TOURNAMENT && !isDefense) {
-            118f + mount.speedBonus * 0.48f + ridingSkill * 0.16f + (weapon?.speedBonus ?: 0f) * 0.35f
+            (100f + mount.speedBonus * 0.42f + ridingSkill * 0.16f).coerceIn(96f, 132f)
         } else {
-            76f + athSkill * 0.15f + (weapon?.speedBonus ?: 0f) * 0.35f + (armor?.speedBonus ?: 0f) * 0.4f
+            62f + athSkill * 0.14f + (weapon?.speedBonus ?: 0f) * 0.25f + (armor?.speedBonus ?: 0f) * 0.35f
         }
 
         val heroWeaponKind = weapon?.weaponKind ?: when {
@@ -521,15 +521,79 @@ object BattleEngine {
                 obstacles.add(BattleObstacle(wx, gateY, 46f, ObstacleKind.CASTLE_WALL))
             }
         } else if (briefing.battleType != BattleType.TOURNAMENT) {
-            repeat(18) { i ->
-                val ox = 180f + (i * 122f) + Random.nextInt(-35, 35)
-                val oy = 470f + (i % 4) * 145f + Random.nextInt(-30, 30)
+            val rng = Random(briefing.terrainSeed xor briefing.enemyName.hashCode())
+            val obsCount = when (briefing.biome) {
+                BattleBiome.FOREST -> 28
+                BattleBiome.HIGHLANDS -> 24
+                BattleBiome.SNOW_TUNDRA -> 16
+                BattleBiome.COASTAL_RIVER -> 14
+                BattleBiome.DESERT -> 12
+                BattleBiome.STEPPE -> 6
+                BattleBiome.PLAINS -> 16
+            }
+            repeat(obsCount) { i ->
+                val ox: Float
+                val oy: Float
+                val kind: ObstacleKind
+                val radius: Float
+                when (briefing.biome) {
+                    BattleBiome.FOREST -> {
+                        ox = 140f + rng.nextFloat() * (ARENA_W - 280f)
+                        oy = 360f + rng.nextFloat() * (ARENA_H - 720f)
+                        kind = if (i % 5 == 0) ObstacleKind.ROCK else ObstacleKind.TREE
+                        radius = if (kind == ObstacleKind.ROCK) 28f else 24f
+                    }
+                    BattleBiome.HIGHLANDS -> {
+                        ox = 140f + rng.nextFloat() * (ARENA_W - 280f)
+                        oy = 360f + rng.nextFloat() * (ARENA_H - 720f)
+                        kind = if (i % 4 == 0) ObstacleKind.TREE else ObstacleKind.ROCK
+                        radius = if (kind == ObstacleKind.ROCK) 32f else 22f
+                    }
+                    BattleBiome.DESERT -> {
+                        ox = 180f + rng.nextFloat() * (ARENA_W - 360f)
+                        oy = 400f + rng.nextFloat() * (ARENA_H - 800f)
+                        kind = ObstacleKind.ROCK
+                        radius = 28f + rng.nextFloat() * 8f
+                    }
+                    BattleBiome.COASTAL_RIVER -> {
+                        val p1 = ((briefing.terrainSeed and 0xFF) / 255f) * 6.283f
+                        val side = if (i % 2 == 0) -1f else 1f
+                        var rx = 180f + rng.nextFloat() * (ARENA_W - 360f)
+                        // Leave a generous central ford open for tactical clashes
+                        if (abs(rx - ARENA_W * 0.5f) < 230f) {
+                            rx += if (rx < ARENA_W * 0.5f) -260f else 260f
+                        }
+                        val riverCenter = ARENA_H * 0.50f + sin(rx * 0.0038f + p1) * 110f
+                        ox = rx.coerceIn(120f, ARENA_W - 120f)
+                        oy = (riverCenter + side * (125f + rng.nextFloat() * 210f)).coerceIn(320f, ARENA_H - 320f)
+                        kind = if (i % 3 == 0) ObstacleKind.ROCK else ObstacleKind.TREE
+                        radius = if (kind == ObstacleKind.ROCK) 28f else 23f
+                    }
+                    BattleBiome.SNOW_TUNDRA -> {
+                        ox = 160f + rng.nextFloat() * (ARENA_W - 320f)
+                        oy = 380f + rng.nextFloat() * (ARENA_H - 760f)
+                        kind = if (i % 2 == 0) ObstacleKind.TREE else ObstacleKind.ROCK
+                        radius = if (kind == ObstacleKind.ROCK) 30f else 24f
+                    }
+                    BattleBiome.STEPPE -> {
+                        ox = 220f + rng.nextFloat() * (ARENA_W - 440f)
+                        oy = 420f + rng.nextFloat() * (ARENA_H - 840f)
+                        kind = ObstacleKind.ROCK
+                        radius = 28f
+                    }
+                    BattleBiome.PLAINS -> {
+                        ox = 180f + (i * 130f) + rng.nextInt(-42, 42)
+                        oy = 450f + (i % 4) * 145f + rng.nextInt(-36, 36)
+                        kind = if (i % 3 == 0) ObstacleKind.ROCK else ObstacleKind.TREE
+                        radius = if (kind == ObstacleKind.ROCK) 30f else 24f
+                    }
+                }
                 obstacles.add(
                     BattleObstacle(
                         ox.coerceIn(100f, ARENA_W - 100f),
-                        oy.coerceIn(360f, ARENA_H - 360f),
-                        radius = if (i % 3 == 0) 30f else 24f,
-                        kind = if (i % 3 == 0) ObstacleKind.ROCK else ObstacleKind.TREE
+                        oy.coerceIn(340f, ARENA_H - 340f),
+                        radius = radius,
+                        kind = kind
                     )
                 )
             }
@@ -619,7 +683,9 @@ object BattleEngine {
             playerColorHex = playerColor,
             playerCulture = state.hero.culture,
             hasEscapeZones = briefing.battleType != BattleType.TOURNAMENT,
-            participatingRulerIds = involvedRulerIds
+            participatingRulerIds = involvedRulerIds,
+            biome = briefing.biome,
+            terrainSeed = briefing.terrainSeed
         )
         return repositionPlayerFormationsToHoldPoints(initialBattle)
     }
@@ -840,8 +906,8 @@ object BattleEngine {
             val infantryAtkMult = if (isPlayer && culture == CultureId.STYRGJA && type.formation == TroopFormation.INFANTRY) 1.15f else 1f
             val captainMult = if (isPlayer && type.formation in boostedFormations) 1.18f else 1f
             val isUnitMounted = type.isMounted && !(isSiegeDefense && isPlayer)
-            // Realistic tactical Bannerlord speeds
-            val scaledSpeed = if (isUnitMounted) (type.speed * 0.76f).coerceIn(115f, 146f) else (type.speed * 0.72f).coerceIn(58f, 84f)
+            // Realistic medieval cavalry vs infantry speeds (heavy warhorses canter/gallop ~1.85-2.05x foot jog)
+            val scaledSpeed = if (isUnitMounted) (type.speed * 0.72f).coerceIn(94f, 128f) else (type.speed * 0.62f).coerceIn(48f, 68f)
             val quiverMax = when {
                 !type.isRanged -> 0
                 type.formation == TroopFormation.HORSE_ARCHERS -> 28
@@ -940,10 +1006,10 @@ object BattleEngine {
         } else {
             // Directional Bannerlord weapon arcs: Polearm thrust, 2H 2-target cleave, or 1H crisp front duel!
             val speedMag = hypot(hero.vx, hero.vy)
-            val isGallopCharge = hero.isMounted && hero.weaponKind == WeaponKind.POLEARM && speedMag > 85f
+            val isGallopCharge = hero.isMounted && hero.weaponKind == WeaponKind.POLEARM && speedMag > 74f
             val momentumMult = when (hero.weaponKind) {
-                WeaponKind.POLEARM -> 1f + (speedMag / 98f).coerceAtMost(1.35f)
-                else -> 1f + (speedMag / 160f).coerceAtMost(0.45f)
+                WeaponKind.POLEARM -> 1f + (speedMag / 92f).coerceAtMost(1.45f)
+                else -> 1f + (speedMag / 145f).coerceAtMost(0.55f)
             }
             val (strikeReach, maxConeRad, maxTargets) = when (hero.weaponKind) {
                 WeaponKind.POLEARM -> Triple(hero.attackRange + 36f, 0.50f, 1)
@@ -952,12 +1018,42 @@ object BattleEngine {
             }
 
             if (gate != null && !gate.isBreached && abs(hero.x - gate.x) < gate.width / 2f + 30f && abs(hero.y - gate.y) < 58f) {
-                val dmg = hero.attack * 1.35f
+                val dmg = hero.attack * 2.2f
                 gate = gate.copy(hp = (gate.hp - dmg).coerceAtLeast(0f))
                 hitAny = true
                 spawnSparks(newParticles, hero.x, gate.y, 0xFFD9A64AL, 6)
-                newPops.add(DamagePop("-${dmg.toInt()}", gate.x, gate.y - 20f, 0xFFF3D58DL))
+                if (newPops.size < 28) newPops.add(DamagePop("-${dmg.toInt()}", gate.x, gate.y - 20f, 0xFFF3D58DL))
                 if (gate.isBreached) killFeed.add(0, "${hero.name} shattered the fortress gate!")
+            } else if (gate != null && state.battleType == BattleType.SIEGE_DEFENSE) {
+                val ramZ = gate.y + 340f - gate.batteringRamProgress * 288f
+                val lTowZ = gate.y + 360f - gate.leftTowerProgress * 318f
+                val rTowZ = gate.y + 360f - gate.rightTowerProgress * 318f
+                when {
+                    gate.ramAlive && hypot(hero.x - gate.x, hero.y - ramZ) < 88f -> {
+                        val dmg = hero.attack * 1.9f
+                        gate = gate.copy(batteringRamHp = (gate.batteringRamHp - dmg).coerceAtLeast(0f))
+                        hitAny = true
+                        spawnSparks(newParticles, gate.x, ramZ, 0xFFFFB74DL, 6)
+                        if (newPops.size < 28) newPops.add(DamagePop("RAM -${dmg.toInt()}", gate.x, ramZ - 24f, 0xFFFFB74DL))
+                        if (!gate.ramAlive) killFeed.add(0, "${hero.name} destroyed the battering ram!")
+                    }
+                    gate.leftTowerHp > 0f && hypot(hero.x - 480f, hero.y - lTowZ) < 84f -> {
+                        val dmg = hero.attack * 1.8f
+                        gate = gate.copy(leftTowerHp = (gate.leftTowerHp - dmg).coerceAtLeast(0f))
+                        hitAny = true
+                        spawnSparks(newParticles, 480f, lTowZ, 0xFFFFB74DL, 6)
+                        if (newPops.size < 28) newPops.add(DamagePop("TOWER -${dmg.toInt()}", 480f, lTowZ - 24f, 0xFFFFB74DL))
+                        if (gate.leftTowerHp <= 0f) killFeed.add(0, "${hero.name} wrecked the west siege tower!")
+                    }
+                    gate.rightTowerHp > 0f && hypot(hero.x - 1920f, hero.y - rTowZ) < 84f -> {
+                        val dmg = hero.attack * 1.8f
+                        gate = gate.copy(rightTowerHp = (gate.rightTowerHp - dmg).coerceAtLeast(0f))
+                        hitAny = true
+                        spawnSparks(newParticles, 1920f, rTowZ, 0xFFFFB74DL, 6)
+                        if (newPops.size < 28) newPops.add(DamagePop("TOWER -${dmg.toInt()}", 1920f, rTowZ - 24f, 0xFFFFB74DL))
+                        if (gate.rightTowerHp <= 0f) killFeed.add(0, "${hero.name} wrecked the east siege tower!")
+                    }
+                }
             }
 
             val candidates = newUnits.mapIndexedNotNull { idx, t ->
@@ -997,12 +1093,38 @@ object BattleEngine {
                     )
                 )
                 if (isGallopCharge || isFlank) shake = max(shake, 0.16f)
+                val strikeDx = target.x - hero.x
+                val strikeDy = target.y - hero.y
+                val strikeDist = hypot(strikeDx, strikeDy).coerceAtLeast(1f)
+                val kbSpeed = if (isGallopCharge) 260f else if (hero.weaponKind == WeaponKind.TWO_HANDED) 155f else 95f
+                val invMass = (1f / target.mass.coerceAtLeast(0.6f)).coerceIn(0.25f, 1.35f)
+                val kbVx = target.vx + (strikeDx / strikeDist) * kbSpeed * invMass
+                val kbVy = target.vy + (strikeDy / strikeDist) * kbSpeed * invMass
                 if (nextHp <= 0f) {
                     val slain = target.isCommanderLord && state.battleType != BattleType.TOURNAMENT && Random.nextFloat() < 0.14f
-                    newUnits[idx] = target.copy(hp = 0f, alive = false, hitFlashTimer = 0.2f, hitRecoilTimer = 0.24f, deathTimer = 6.5f, slainInBattle = slain)
+                    newUnits[idx] = target.copy(
+                        hp = 0f,
+                        vx = kbVx * 0.7f,
+                        vy = kbVy * 0.7f,
+                        alive = false,
+                        hitFlashTimer = 0.2f,
+                        hitRecoilTimer = 0.28f,
+                        knockbackTimer = 0.24f,
+                        staggerTimer = 0.30f,
+                        deathTimer = 6.5f,
+                        slainInBattle = slain
+                    )
                     killFeed.add(0, if (slain) "CRITICAL! ${hero.name} slew ${target.name} in battle!" else "${hero.name} slew ${target.name}")
                 } else {
-                    newUnits[idx] = target.copy(hp = nextHp, hitFlashTimer = 0.16f, hitRecoilTimer = 0.20f)
+                    newUnits[idx] = target.copy(
+                        hp = nextHp,
+                        vx = kbVx,
+                        vy = kbVy,
+                        hitFlashTimer = 0.16f,
+                        hitRecoilTimer = if (isGallopCharge) 0.34f else 0.22f,
+                        knockbackTimer = if (isGallopCharge) 0.26f else 0.14f,
+                        staggerTimer = if (isGallopCharge || hero.weaponKind == WeaponKind.TWO_HANDED) 0.32f else 0.16f
+                    )
                 }
             }
             when {
@@ -1019,10 +1141,10 @@ object BattleEngine {
             WeaponKind.ONE_HANDED -> 0.42f
         }
         val swingDur = when (hero.weaponKind) {
-            WeaponKind.BOW -> 0.30f
-            WeaponKind.TWO_HANDED -> 0.44f
-            WeaponKind.POLEARM -> 0.40f
-            WeaponKind.ONE_HANDED -> 0.36f
+            WeaponKind.BOW -> 0.56f
+            WeaponKind.TWO_HANDED -> 0.56f
+            WeaponKind.POLEARM -> 0.44f
+            WeaponKind.ONE_HANDED -> 0.48f
         }
         newUnits[heroIdx] = hero.copy(
             ammo = nextAmmo,
@@ -1087,10 +1209,11 @@ object BattleEngine {
             SoundManager.playHeavyBash()
             val reach = 74f
             if (gate != null && !gate.isBreached && abs(hero.x - gate.x) < gate.width / 2f + 40f && abs(hero.y - gate.y) < 65f) {
-                val gDmg = hero.attack * 1.85f
+                val gDmg = hero.attack * 2.6f
                 gate = gate.copy(hp = (gate.hp - gDmg).coerceAtLeast(0f))
-                spawnSparks(newParticles, gate.x, gate.y, 0xFFD9A64AL, 10)
-                newPops.add(DamagePop("RAM -${gDmg.toInt()}!", gate.x, gate.y - 24f, 0xFFFFD166L))
+                spawnSparks(newParticles, gate.x, gate.y, 0xFFD9A64AL, 8)
+                if (newPops.size < 28) newPops.add(DamagePop("RAM -${gDmg.toInt()}!", gate.x, gate.y - 24f, 0xFFFFD166L))
+                if (gate.isBreached) killFeed.add(0, "${hero.name} smashed open the fortress gate!")
             }
 
             // Narrow front cone (<= 0.70 rad), SINGLE closest enemy only (NO 360 AoE!)
@@ -1114,16 +1237,26 @@ object BattleEngine {
                 newPops.add(DamagePop("GUARD BREAK -${staggerDmg.toInt()}!", target.x, target.y - 24f, 0xFFFFD166L))
                 if (nextHp <= 0f) {
                     val slain = target.isCommanderLord && state.battleType != BattleType.TOURNAMENT && Random.nextFloat() < 0.14f
-                    newUnits[idx] = target.copy(hp = 0f, alive = false, hitFlashTimer = 0.25f, hitRecoilTimer = 0.28f, deathTimer = 6.5f, slainInBattle = slain)
+                    newUnits[idx] = target.copy(
+                        hp = 0f, alive = false,
+                        vx = dirX * 190f, vy = dirY * 190f,
+                        hitFlashTimer = 0.25f, hitRecoilTimer = 0.32f,
+                        knockbackTimer = 0.26f, staggerTimer = 0.4f,
+                        deathTimer = 6.5f, slainInBattle = slain
+                    )
                     killFeed.add(0, if (slain) "CRITICAL! ${hero.name} felled ${target.name} permanently!" else "${hero.name} staggered & felled ${target.name}!")
                 } else {
                     newUnits[idx] = target.copy(
                         x = px, y = py,
+                        vx = dirX * 220f / target.mass.coerceAtLeast(0.8f),
+                        vy = dirY * 220f / target.mass.coerceAtLeast(0.8f),
                         hp = nextHp,
                         isBlocking = false,
-                        attackCooldown = 1.3f,
+                        attackCooldown = 1.35f,
                         hitFlashTimer = 0.22f,
-                        hitRecoilTimer = 0.28f
+                        hitRecoilTimer = 0.34f,
+                        knockbackTimer = 0.28f,
+                        staggerTimer = 0.55f
                     )
                 }
             } else {
@@ -1131,7 +1264,7 @@ object BattleEngine {
             }
         }
 
-        newUnits[heroIdx] = hero.copy(ammo = nextAmmo, attackCooldown = 0.45f, swingAnimTimer = 0.30f)
+        newUnits[heroIdx] = hero.copy(ammo = nextAmmo, attackCooldown = 0.45f, swingAnimTimer = 0.54f)
         return state.copy(
             units = newUnits,
             projectiles = newProjectiles,
@@ -1168,6 +1301,7 @@ object BattleEngine {
 
     private fun spawnSparks(list: MutableList<BattleParticle>, x: Float, y: Float, colorHex: Long, count: Int) {
         repeat(count) {
+            if (list.size >= 96) return
             val ang = Random.nextFloat() * 2f * PI.toFloat()
             val spd = 45f + Random.nextFloat() * 110f
             val life = 0.25f + Random.nextFloat() * 0.25f
@@ -1178,7 +1312,7 @@ object BattleEngine {
                     vx = cos(ang) * spd,
                     vy = sin(ang) * spd,
                     colorHex = colorHex,
-                    radius = 2.5f + Random.nextFloat() * 2.5f,
+                    radius = 3.4f + Random.nextFloat() * 3.2f,
                     life = life,
                     maxLife = life
                 )
@@ -1186,8 +1320,109 @@ object BattleEngine {
         }
     }
 
+    private fun spawnDust(list: MutableList<BattleParticle>, x: Float, y: Float, count: Int) {
+        for (k in 0 until count) {
+            if (list.size >= 96) return
+            val ang = Random.nextFloat() * PI.toFloat() * 2f
+            val spd = 12f + Random.nextFloat() * 34f
+            list.add(
+                BattleParticle(
+                    x = x + (Random.nextFloat() - 0.5f) * 8f,
+                    y = y + (Random.nextFloat() - 0.5f) * 8f,
+                    vx = cos(ang) * spd,
+                    vy = sin(ang) * spd,
+                    colorHex = 0xFF9C896EL,
+                    radius = 2.6f + Random.nextFloat() * 2.4f,
+                    life = 0.48f + Random.nextFloat() * 0.24f,
+                    maxLife = 0.72f
+                )
+            )
+        }
+    }
+
+    private fun terrainElevation(
+        battleType: BattleType,
+        x: Float,
+        y: Float,
+        w: Float,
+        h: Float,
+        biome: BattleBiome = BattleBiome.PLAINS,
+        terrainSeed: Int = 0
+    ): Float {
+        if (battleType == BattleType.TOURNAMENT) return 0f
+        val p1 = ((terrainSeed and 0xFF) / 255f) * 6.283f
+        val p2 = (((terrainSeed ushr 8) and 0xFF) / 255f) * 6.283f
+        val nx = (x - w * 0.5f) / 480f
+        val nz = (y - h * 0.5f) / 340f
+        if (battleType == BattleType.SIEGE_ASSAULT || battleType == BattleType.SIEGE_DEFENSE) {
+            val wallZ = h * 0.36f
+            val ridge = sin(x * 0.0065f + p1 * 0.25f) * 2.4f + cos(y * 0.0085f + p2 * 0.25f) * 1.5f
+            val hillSlope = if (y < wallZ) 15.5f else {
+                val t = ((wallZ + 460f - y) / 460f).coerceIn(0f, 1f)
+                t * t * (3f - 2f * t) * 15.5f
+            }
+            return (hillSlope + ridge * 0.40f).coerceIn(0f, 22f)
+        }
+        if (battleType == BattleType.BANDIT_AMBUSH) {
+            val valley = sin(x * 0.0058f + p1) * cos(y * 0.0062f + p2) * 8.2f +
+                sin((x + y) * 0.0085f + p1 * 0.5f) * 3.1f
+            val flatten = exp(-(nz * nz))
+            val bankBoost = if (biome == BattleBiome.HIGHLANDS) 5.2f else 0f
+            return (valley * (1.0f - flatten * 0.42f) + 3.4f + bankBoost * abs(nx).coerceIn(0f, 1.4f)).coerceIn(-2f, 26f)
+        }
+        return when (biome) {
+            BattleBiome.COASTAL_RIVER -> {
+                val riverCenter = h * 0.50f + sin(x * 0.0038f + p1) * 110f
+                val rd = abs(y - riverCenter)
+                val channel = if (rd < 98f) {
+                    val t = (1f - rd / 98f).coerceIn(0f, 1f)
+                    -2.9f * t * t * (3f - 2f * t)
+                } else 0f
+                val bank = sin(x * 0.0046f + p2) * cos(y * 0.0042f) * 5.8f +
+                    (1f - exp(-((rd - 165f) / 140f).pow(2))) * 4.2f
+                (3.4f + bank + channel).coerceIn(-1.2f, 22f)
+            }
+            BattleBiome.HIGHLANDS -> {
+                val ridgeZ = h * (0.34f + ((terrainSeed and 15) / 15f) * 0.28f)
+                val crest = exp(-((y - ridgeZ) / 210f).pow(2)) * 13.5f
+                val crags = sin(x * 0.0052f + p1) * cos(y * 0.0056f + p2) * 8.6f +
+                    abs(sin(x * 0.011f - y * 0.009f + p1)) * 4.4f
+                (2.8f + crest + crags * 0.72f).coerceIn(0f, 30f)
+            }
+            BattleBiome.DESERT -> {
+                val dune1 = abs(sin((x * 0.0036f + y * 0.0022f) + p1)) * 9.5f
+                val dune2 = cos((x * 0.0068f - y * 0.0048f) + p2) * 3.4f
+                (1.5f + dune1 + dune2 + (nx * nx) * 3.8f).coerceIn(0f, 24f)
+            }
+            BattleBiome.SNOW_TUNDRA -> {
+                val drift = sin(x * 0.0048f + p1) * cos(y * 0.0050f + p2) * 7.8f +
+                    sin(x * 0.0092f + p2) * 2.9f
+                (3.2f + drift + ((abs(nx) - 0.55f).coerceAtLeast(0f)) * 9.2f).coerceIn(0f, 26f)
+            }
+            BattleBiome.FOREST -> {
+                val knoll = sin(x * 0.0055f + p1) * cos(y * 0.0052f + p2) * 7.4f +
+                    cos(x * 0.0098f + y * 0.0064f + p1) * 3.4f
+                val centerOpen = exp(-(nx * nx * 0.8f + nz * nz * 0.9f))
+                (3.0f + knoll * (1f - centerOpen * 0.38f)).coerceIn(0f, 22f)
+            }
+            BattleBiome.STEPPE -> {
+                val swell = sin(x * 0.0028f + p1) * cos(y * 0.0032f + p2) * 4.4f +
+                    cos(x * 0.0062f - y * 0.0040f + p2) * 1.4f
+                (2.8f + swell).coerceIn(0.5f, 14f)
+            }
+            BattleBiome.PLAINS -> {
+                val crestX = w * (0.28f + ((terrainSeed and 15) / 15f) * 0.44f)
+                val crestZ = h * (0.36f + (((terrainSeed ushr 4) and 15) / 15f) * 0.28f)
+                val strategicHill = exp(-(((x - crestX) / 340f).pow(2) + ((y - crestZ) / 210f).pow(2))) * 8.2f
+                val hills = sin(x * 0.0044f + p1) * cos(y * 0.0048f + p2) * 6.8f +
+                    cos(x * 0.0082f - y * 0.0054f + p1) * 2.4f
+                (hills + strategicHill + 2.8f).coerceIn(-0.5f, 24f)
+            }
+        }
+    }
+
     fun stepBattle(state: BattleState, rawDt: Float): BattleState {
-        if (state.isFinished || state.isDeploymentPhase) return state
+        if (state.isFinished || state.isDeploymentPhase || state.isPaused || !rawDt.isFinite() || rawDt <= 0f) return state
         val dt = (rawDt * state.battleSpeed).coerceAtMost(0.05f)
 
         val units = state.units.toMutableList()
@@ -1205,15 +1440,18 @@ object BattleEngine {
         val nextPops = if (state.damagePops.isEmpty()) {
             mutableListOf()
         } else {
-            ArrayList<DamagePop>(state.damagePops.size).apply {
+            ArrayList<DamagePop>(state.damagePops.size.coerceAtMost(28)).apply {
                 for (dp in state.damagePops) {
                     val rem = dp.life - dt
-                    if (rem > 0f) add(dp.copy(y = dp.y - 26f * dt, life = rem))
+                    if (rem > 0f && size < 28) add(dp.copy(y = dp.y - 26f * dt, life = rem))
                 }
             }
         }
         val killFeed = state.killFeed.toMutableList()
         var gate = state.siegeGate
+        var nextShakeTimer = (state.screenShakeTimer - dt).coerceAtLeast(0f)
+        var keepVictoryTriggered = false
+        var keepAttackerWon = false
         val rallyActive = state.rallyActiveTimer > 0f
 
         val scratch = stepScratch.get() ?: BattleStepScratch()
@@ -1234,17 +1472,34 @@ object BattleEngine {
             val dirSpeedMult = when {
                 hero.isMounted && joyMag > 0.08f -> {
                     val turnRatio = (angleDeltaAbs(hero.facingAngle, moveAng) / PI.toFloat()).coerceIn(0f, 1f)
-                    1f - turnRatio * 0.28f
+                    // Sharp turns bleed real cavalry momentum
+                    1f - turnRatio * 0.34f
                 }
                 aimAngle == null || joyMag <= 0.08f -> 1f
                 state.heroBlocking && aimDiff > 2.05f -> 0.78f
                 state.heroBlocking && aimDiff > 0.90f -> 0.88f
                 else -> 1f
             }
-            val speedFactor = (if (state.heroBlocking) 0.54f else 1f) * (if (rallyActive) 1.18f else 1f) * dirSpeedMult
+            val heroElev = terrainElevation(state.battleType, hero.x, hero.y, state.arenaWidth, state.arenaHeight, state.biome, state.terrainSeed)
+            val heroNextElev = terrainElevation(
+                state.battleType,
+                (hero.x + cos(moveAng) * 18f).coerceIn(30f, state.arenaWidth - 30f),
+                (hero.y + sin(moveAng) * 18f).coerceIn(30f, state.arenaHeight - 30f),
+                state.arenaWidth, state.arenaHeight, state.biome, state.terrainSeed
+            )
+            val heroSlopeMult = (1f - ((heroNextElev - heroElev) * 0.048f)).coerceIn(0.72f, 1.15f)
+            val speedFactor = (if (state.heroBlocking) 0.54f else 1f) * (if (rallyActive) 1.15f else 1f) * dirSpeedMult * heroSlopeMult
             val targetVx = if (joyMag > 0.08f) state.joystickDx * hero.baseSpeed * speedFactor else 0f
             val targetVy = if (joyMag > 0.08f) state.joystickDy * hero.baseSpeed * speedFactor else 0f
-            val accel = if (hero.isMounted) min(1f, dt * 5.2f) else min(1f, dt * 11.5f)
+            val curHeroSpd = hypot(hero.vx, hero.vy)
+            val heroSpeedRatio = (curHeroSpd / hero.baseSpeed.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            // Horses carry heavy inertia: deliberate gallop build-up and realistic stopping distance
+            val accel = when {
+                hero.knockbackTimer > 0f -> min(1f, dt * 2.4f)
+                hero.isMounted && joyMag > 0.08f -> min(1f, dt * 2.5f)
+                hero.isMounted -> min(1f, dt * 3.1f)
+                else -> min(1f, dt * 7.8f)
+            }
             val vx = hero.vx + (targetVx - hero.vx) * accel
             val vy = hero.vy + (targetVy - hero.vy) * accel
             var nx = (hero.x + vx * dt).coerceIn(30f, state.arenaWidth - 30f)
@@ -1257,21 +1512,37 @@ object BattleEngine {
                 joyMag > 0.08f -> moveAng
                 else -> hero.facingAngle
             }
-            val turnAlpha = min(1f, dt * (if (hero.isMounted) 7.4f else 13.0f))
+            // Speed-dependent cavalry turning radius: wider arcs at gallop, tighter pivots at walk/halt
+            val mountedTurnRate = 3.8f - heroSpeedRatio * 2.15f
+            val turnAlpha = min(1f, dt * (if (hero.isMounted) mountedTurnRate else 10.5f))
             val angle = lerpAngleRad(hero.facingAngle, desiredFacing, turnAlpha)
 
             resolveCollisionsOut(nx, ny, 16f, state.obstacles, gate, resolveOut)
             nx = resolveOut[0]
             ny = resolveOut[1]
 
+            val heroSpd = hypot(vx, vy)
+            val nextHeroMom = if (heroSpd > hero.baseSpeed * 0.62f && joyMag > 0.1f) {
+                (hero.chargeMomentum + dt * (if (hero.isMounted) 0.56f else 0.36f)).coerceAtMost(1f)
+            } else {
+                (hero.chargeMomentum - dt * 1.15f).coerceAtLeast(0f)
+            }
+            if (hero.isMounted && heroSpd > 78f && Random.nextFloat() < 0.22f) {
+                spawnDust(nextParticles, hero.x, hero.y, 1)
+            }
+
             units[heroIdx] = hero.copy(
                 x = nx, y = ny, vx = vx, vy = vy,
                 facingAngle = angle,
-                isBlocking = state.heroBlocking && hero.hasShield,
+                isBlocking = state.heroBlocking && hero.hasShield && hero.staggerTimer <= 0.05f,
                 attackCooldown = (hero.attackCooldown - dt).coerceAtLeast(0f),
                 swingAnimTimer = (hero.swingAnimTimer - dt).coerceAtLeast(0f),
                 hitFlashTimer = (hero.hitFlashTimer - dt).coerceAtLeast(0f),
-                hitRecoilTimer = (hero.hitRecoilTimer - dt).coerceAtLeast(0f)
+                hitRecoilTimer = (hero.hitRecoilTimer - dt).coerceAtLeast(0f),
+                chargeMomentum = nextHeroMom,
+                knockbackTimer = (hero.knockbackTimer - dt).coerceAtLeast(0f),
+                staggerTimer = (hero.staggerTimer - dt).coerceAtLeast(0f),
+                elevation = heroElev
             )
         } else if (hero != null && !hero.alive && hero.deathTimer > 0f) {
             units[heroIdx] = hero.copy(
@@ -1279,6 +1550,8 @@ object BattleEngine {
                 vy = hero.vy * 0.85f,
                 hitFlashTimer = (hero.hitFlashTimer - dt).coerceAtLeast(0f),
                 hitRecoilTimer = (hero.hitRecoilTimer - dt).coerceAtLeast(0f),
+                knockbackTimer = (hero.knockbackTimer - dt).coerceAtLeast(0f),
+                staggerTimer = (hero.staggerTimer - dt).coerceAtLeast(0f),
                 deathTimer = (hero.deathTimer - dt).coerceAtLeast(0f)
             )
         }
@@ -1342,6 +1615,8 @@ object BattleEngine {
             val nextSwing = (u.swingAnimTimer - dt).coerceAtLeast(0f)
             val nextFlash = (u.hitFlashTimer - dt).coerceAtLeast(0f)
             val nextRecoil = (u.hitRecoilTimer - dt).coerceAtLeast(0f)
+            val nextKb = (u.knockbackTimer - dt).coerceAtLeast(0f)
+            val nextStagger = (u.staggerTimer - dt).coerceAtLeast(0f)
 
             val lordLowHpRout = state.hasEscapeZones && !u.isPlayerTeam && u.isCommanderLord &&
                 u.hp < u.maxHp * 0.35f && curEnemyCount <= curPlayerCount
@@ -1403,21 +1678,66 @@ object BattleEngine {
                 val curGate = gate
                 val isSiegeAttacker = (state.battleType == BattleType.SIEGE_ASSAULT && u.isPlayerTeam) ||
                     (state.battleType == BattleType.SIEGE_DEFENSE && !u.isPlayerTeam)
-                if (curGate != null && !curGate.isBreached && isSiegeAttacker && !u.isRanged &&
-                    u.y > curGate.y + 18f && abs(u.x - curGate.x) < 170f
-                ) {
-                    val gDist = hypot(curGate.x - u.x, curGate.y - u.y)
-                    if (gDist < 62f) {
+                if (curGate != null && isSiegeAttacker && !u.isRanged && u.y > curGate.y + 18f && !curGate.anyWallAccess) {
+                    val tx: Float
+                    val ty: Float
+                    if (curGate.leftTowerHp > 0f && u.x < 780f) {
+                        tx = 480f
+                        ty = curGate.y + 360f - curGate.leftTowerProgress * 318f
+                    } else if (curGate.rightTowerHp > 0f && u.x > 1620f) {
+                        tx = 1920f
+                        ty = curGate.y + 360f - curGate.rightTowerProgress * 318f
+                    } else {
+                        tx = curGate.x
+                        ty = if (curGate.ramAlive && !curGate.ramDocked) {
+                            curGate.y + 340f - curGate.batteringRamProgress * 288f
+                        } else curGate.y
+                    }
+                    val gDist = hypot(tx - u.x, ty - u.y)
+                    if (abs(tx - curGate.x) < 20f && gDist < 66f && !curGate.isBreached) {
                         if (nextCd <= 0f) {
-                            val nextGate = curGate.copy(hp = (curGate.hp - u.attack * 0.85f).coerceAtLeast(0f))
+                            val nextGate = curGate.copy(hp = (curGate.hp - u.attack * 0.95f).coerceAtLeast(0f))
                             gate = nextGate
                             usedAttack = true
                             SoundManager.playHeavyBash()
-                            if (nextGate.isBreached) killFeed.add(0, "The fortress gate is breached!")
+                            if (nextGate.isBreached) {
+                                nextShakeTimer = max(nextShakeTimer, 0.55f)
+                                killFeed.add(0, "The fortress gate is breached! Push into the Keep!")
+                            }
                         }
+                    } else if (gDist > 34f) {
+                        moveX = (tx - u.x) / gDist
+                        moveY = (ty - u.y) / gDist
+                    }
+                } else if (curGate != null && isSiegeAttacker && !u.isRanged && curGate.anyWallAccess &&
+                    u.y > 195f && (order == FormationOrder.CHARGE || !u.isPlayerTeam)
+                ) {
+                    // Once wall access opens, storm through the nearest breach/tower toward the inner Keep banner!
+                    val keepX = curGate.x
+                    val keepY = 165f
+                    if (u.y > curGate.y + 12f) {
+                        val entryX = when {
+                            curGate.isBreached && abs(u.x - curGate.x) < 520f -> curGate.x
+                            curGate.leftTowerDeployed && u.x < curGate.x -> 480f
+                            curGate.rightTowerDeployed && u.x >= curGate.x -> 1920f
+                            curGate.isBreached -> curGate.x
+                            curGate.leftTowerDeployed -> 480f
+                            else -> 1920f
+                        }
+                        val edx = entryX - u.x
+                        val edy = (curGate.y - 24f) - u.y
+                        val edist = hypot(edx, edy).coerceAtLeast(1f)
+                        moveX = edx / edist
+                        moveY = edy / edist
+                    } else if (dist > 78f) {
+                        val kdx = keepX - u.x
+                        val kdy = keepY - u.y
+                        val kdist = hypot(kdx, kdy).coerceAtLeast(1f)
+                        moveX = kdx / kdist
+                        moveY = kdy / kdist
                     } else {
-                        moveX = (curGate.x - u.x) / gDist
-                        moveY = (curGate.y - u.y) / gDist
+                        moveX = dx / dist.coerceAtLeast(1f)
+                        moveY = dy / dist.coerceAtLeast(1f)
                     }
                 } else {
                     when (order) {
@@ -1586,7 +1906,7 @@ object BattleEngine {
                         ((nextVolleyTimer + u.volleyPhaseOffset) % 2.8f) < 0.42f || dist < 175f
                     } else true
 
-                    if (!usedAttack && dist <= curRange && nextCd <= 0f && (!curRanged || volleyWindowOpen)) {
+                    if (!usedAttack && nextStagger <= 0.02f && dist <= curRange && nextCd <= 0f && (!curRanged || volleyWindowOpen)) {
                         usedAttack = true
                         if (!curRanged) blocking = false
                         val atkBuff = if (u.isPlayerTeam && rallyActive) 1.25f else 1f
@@ -1635,16 +1955,18 @@ object BattleEngine {
                         } else if (nearestEnemyIdx >= 0 && dist <= curRange) {
                             val currentSpeed = hypot(u.vx, u.vy)
                             val enemySpeed = hypot(enemy.vx, enemy.vy)
-                            val chargeBonus = if (u.isMounted && currentSpeed > 85f) {
-                                if (curWeaponKind == WeaponKind.POLEARM) 1.65f else 1.38f
-                            } else 1f
+                            val chargeBonus = if (u.isMounted && (currentSpeed > 78f || u.chargeMomentum > 0.35f)) {
+                                val momBoost = 1f + u.chargeMomentum * (if (curWeaponKind == WeaponKind.POLEARM) 0.92f else 0.56f)
+                                momBoost
+                            } else if (!u.isMounted && u.chargeMomentum > 0.6f) 1.15f else 1f
                             val isAntiCavHit = !u.isMounted && (u.isAntiCavalry || curWeaponKind == WeaponKind.POLEARM) && enemy.isMounted
-                            val antiCavMult = if (isAntiCavHit) 1.70f else 1f
-                            val braceSpeedDmg = if (isAntiCavHit && enemySpeed > 75f) enemySpeed * 0.14f else 0f
+                            val antiCavMult = if (isAntiCavHit) 1.75f else 1f
+                            val braceSpeedDmg = if (isAntiCavHit && enemySpeed > 65f) (0.5f * enemy.mass * enemySpeed * 0.075f) else 0f
+                            val highGroundMult = if (u.elevation > enemy.elevation + 2.2f) 1.12f else 1f
                             val isFlank = isFlankingStrike(u.x, u.y, enemy)
                             val flankBonus = if (isFlank) 1.32f else 1f
-                            val dmg = (u.attack * atkBuff * chargeBonus * antiCavMult * flankBonus) + braceSpeedDmg
-                            val blocked = enemy.isBlocking && !isFlank
+                            val dmg = (u.attack * atkBuff * chargeBonus * antiCavMult * flankBonus * highGroundMult) + braceSpeedDmg
+                            val blocked = enemy.isBlocking && enemy.staggerTimer <= 0.04f && !isFlank
                             val blockFactor = when {
                                 !blocked -> 1f
                                 curWeaponKind == WeaponKind.TWO_HANDED -> 0.58f // 2H weapons break/bleed through shields
@@ -1654,27 +1976,47 @@ object BattleEngine {
                             val newHp = enemy.hp - mitigated
                             if (blocked) SoundManager.playShieldBlock() else SoundManager.playSwordClash()
 
-                            if (nextParticles.size < 85 && Random.nextFloat() < 0.42f) {
-                                spawnSparks(nextParticles, enemy.x, enemy.y, if (enemy.isBlocking) 0xFFF3D58DL else 0xFFA62626L, 2)
+                            if (nextParticles.size < 95 && Random.nextFloat() < 0.45f) {
+                                spawnSparks(nextParticles, enemy.x, enemy.y, if (blocked) 0xFFF3D58DL else 0xFFA62626L, 2)
                             }
                             if ((isFlank || isAntiCavHit) && nextPops.size < 20 && Random.nextFloat() < 0.35f) {
                                 val lbl = if (isAntiCavHit) "PIKE COUNTER -${mitigated.toInt()}!" else "FLANK -${mitigated.toInt()}"
                                 nextPops.add(DamagePop(lbl, enemy.x, enemy.y - 18f, if (isAntiCavHit) 0xFF7BE0AD else 0xFFFFD166L))
                             }
+                            val hitDx = enemy.x - u.x
+                            val hitDy = enemy.y - u.y
+                            val hitD = hypot(hitDx, hitDy).coerceAtLeast(1f)
+                            val rawImpulse = when {
+                                u.isMounted && u.chargeMomentum > 0.3f -> 185f * u.mass * (0.6f + u.chargeMomentum * 0.6f)
+                                curWeaponKind == WeaponKind.TWO_HANDED -> 130f
+                                blocked -> 60f
+                                else -> 75f
+                            }
+                            val kbScale = (rawImpulse / enemy.mass.coerceAtLeast(0.7f)).coerceIn(22f, 260f)
+                            val resVx = if (isAntiCavHit && enemySpeed > 65f) -enemy.vx * 0.25f else enemy.vx + (hitDx / hitD) * kbScale
+                            val resVy = if (isAntiCavHit && enemySpeed > 65f) -enemy.vy * 0.25f else enemy.vy + (hitDy / hitD) * kbScale
                             if (newHp <= 0f) {
                                 SoundManager.playDeathToll()
                                 val slain = enemy.isCommanderLord && state.battleType != BattleType.TOURNAMENT && Random.nextFloat() < 0.12f
-                                units[nearestEnemyIdx] = enemy.copy(hp = 0f, alive = false, hitFlashTimer = 0.2f, hitRecoilTimer = 0.24f, deathTimer = 6.5f, slainInBattle = slain)
+                                units[nearestEnemyIdx] = enemy.copy(
+                                    hp = 0f, vx = resVx * 0.65f, vy = resVy * 0.65f,
+                                    alive = false, hitFlashTimer = 0.2f, hitRecoilTimer = 0.28f,
+                                    knockbackTimer = 0.22f, staggerTimer = 0.3f,
+                                    deathTimer = 6.5f, slainInBattle = slain
+                                )
                                 if (units[nearestEnemyIdx].isHero || slain) {
                                     killFeed.add(0, if (slain) "CRITICAL! ${enemy.name} was slain in battle!" else "${enemy.name} fell in battle!")
                                 }
                             } else {
                                 units[nearestEnemyIdx] = enemy.copy(
                                     hp = newHp,
-                                    vx = if (isAntiCavHit && enemySpeed > 75f) enemy.vx * 0.15f else enemy.vx,
-                                    vy = if (isAntiCavHit && enemySpeed > 75f) enemy.vy * 0.15f else enemy.vy,
+                                    vx = resVx,
+                                    vy = resVy,
                                     hitFlashTimer = 0.14f,
-                                    hitRecoilTimer = if (isAntiCavHit) 0.34f else 0.18f
+                                    hitRecoilTimer = if (isAntiCavHit) 0.38f else 0.20f,
+                                    knockbackTimer = if (isAntiCavHit || (u.isMounted && u.chargeMomentum > 0.3f)) 0.26f else 0.12f,
+                                    staggerTimer = if (isAntiCavHit) 0.45f else if (!blocked && curWeaponKind == WeaponKind.TWO_HANDED) 0.26f else 0.10f,
+                                    chargeMomentum = if (isAntiCavHit) 0f else enemy.chargeMomentum
                                 )
                             }
                         }
@@ -1682,10 +2024,13 @@ object BattleEngine {
                 }
             }
 
-            // O(N) spatial-grid personal-space separation + cavalry charge trample vs Pike Wall counter
+            // O(N) spatial-grid mass-weighted collision impulse + cavalry charge trample vs Pike Wall counter
             var sepX = 0f
             var sepY = 0f
+            var impVx = 0f
+            var impVy = 0f
             val uSpeed = hypot(u.vx, u.vy)
+            val uMass = u.mass.coerceAtLeast(0.6f)
             val uCellX = (u.x / GRID_CELL_SIZE).toInt().coerceIn(0, scratch.cols - 1)
             val uCellY = (u.y / GRID_CELL_SIZE).toInt().coerceIn(0, scratch.rows - 1)
             val minCx = (uCellX - 1).coerceAtLeast(0)
@@ -1706,31 +2051,62 @@ object BattleEngine {
                                 val sd2 = sdx * sdx + sdy * sdy
                                 if (sd2 in 0.05f..(minSep * minSep)) {
                                     val sd = sqrt(sd2)
+                                    val nxNorm = sdx / sd
+                                    val nyNorm = sdy / sd
                                     val overlap = (minSep - sd) / minSep
-                                    sepX += (sdx / sd) * overlap * 3.6f
-                                    sepY += (sdy / sd) * overlap * 3.6f
-                                    if (u.isMounted && !other.isMounted && other.teamId != u.teamId && uSpeed > 82f && other.hitRecoilTimer <= 0.02f) {
+                                    val oMass = other.mass.coerceAtLeast(0.6f)
+                                    val pushShare = oMass / (uMass + oMass)
+                                    sepX += nxNorm * overlap * 4.4f * pushShare
+                                    sepY += nyNorm * overlap * 4.4f * pushShare
+
+                                    // Elastic/inelastic relative velocity momentum exchange along contact normal
+                                    val rvx = u.vx - other.vx
+                                    val rvy = u.vy - other.vy
+                                    val velAlongNormal = rvx * nxNorm + rvy * nyNorm
+                                    if (velAlongNormal < 0f) {
+                                        val restitution = 0.28f
+                                        val impulseMag = -(1f + restitution) * velAlongNormal / (1f / uMass + 1f / oMass)
+                                        impVx += (impulseMag / uMass) * nxNorm * 0.65f
+                                        impVy += (impulseMag / uMass) * nyNorm * 0.65f
+                                    }
+
+                                    if (u.isMounted && !other.isMounted && other.teamId != u.teamId && uSpeed > 78f && other.hitRecoilTimer <= 0.02f) {
                                         if ((other.isBraced || other.isAntiCavalry) && !other.isRouting) {
-                                            // Pike/Spear Wall halts cavalry charge and wounds the charging horseman!
+                                            // Braced pike wall absorbs horse kinetic energy & wounds/rears the rider!
                                             horseHaltedByPike = true
-                                            val counterDmg = (other.attack * 1.45f + uSpeed * 0.14f - u.armor * 0.22f).coerceAtLeast(14f)
+                                            val kinetic = 0.5f * uMass * (uSpeed / 60f) * (uSpeed / 60f)
+                                            val counterDmg = (other.attack * 1.38f + kinetic * 6.5f - u.armor * 0.20f).coerceAtLeast(15f)
                                             selfHpAfterBrace -= counterDmg
                                             SoundManager.playHeavyBash()
+                                            spawnDust(nextParticles, u.x, u.y, 2)
+                                            spawnSparks(nextParticles, u.x, u.y, 0xFFF3D58DL, 3)
                                             if (nextPops.size < 20) {
                                                 nextPops.add(DamagePop("PIKE BRACE -${counterDmg.toInt()}!", u.x, u.y - 22f, 0xFF7BE0AD))
                                             }
                                         } else {
-                                            val trampleDmg = (4f + uSpeed * 0.045f - other.armor * 0.12f).coerceAtLeast(2f)
+                                            // Kinetic trample knocks unbraced infantry aside & damages them
+                                            val trampleDmg = (4.5f + uSpeed * 0.055f + u.chargeMomentum * 9f - other.armor * 0.12f).coerceAtLeast(2f)
                                             val nhp = other.hp - trampleDmg
+                                            val scatterSpd = (145f + uSpeed * 1.15f) / oMass
+                                            spawnDust(nextParticles, other.x, other.y, 1)
                                             if (nhp <= 0f) {
-                                                units[j] = other.copy(hp = 0f, alive = false, hitFlashTimer = 0.2f, hitRecoilTimer = 0.26f, deathTimer = 6.5f)
+                                                units[j] = other.copy(
+                                                    hp = 0f, alive = false,
+                                                    vx = -nxNorm * scatterSpd * 0.7f, vy = -nyNorm * scatterSpd * 0.7f,
+                                                    hitFlashTimer = 0.2f, hitRecoilTimer = 0.28f,
+                                                    knockbackTimer = 0.30f, staggerTimer = 0.4f, deathTimer = 6.5f
+                                                )
                                             } else {
                                                 units[j] = other.copy(
                                                     hp = nhp,
-                                                    x = (other.x - (sdx / sd) * 14f).coerceIn(28f, state.arenaWidth - 28f),
-                                                    y = (other.y - (sdy / sd) * 14f).coerceIn(28f, state.arenaHeight - 28f),
+                                                    x = (other.x - nxNorm * 14f).coerceIn(28f, state.arenaWidth - 28f),
+                                                    y = (other.y - nyNorm * 14f).coerceIn(28f, state.arenaHeight - 28f),
+                                                    vx = other.vx - nxNorm * scatterSpd,
+                                                    vy = other.vy - nyNorm * scatterSpd,
                                                     hitFlashTimer = 0.14f,
-                                                    hitRecoilTimer = 0.28f
+                                                    hitRecoilTimer = 0.32f,
+                                                    knockbackTimer = 0.28f,
+                                                    staggerTimer = 0.36f
                                                 )
                                             }
                                         }
@@ -1750,12 +2126,40 @@ object BattleEngine {
                 continue
             }
 
+            val uElev = terrainElevation(state.battleType, u.x, u.y, state.arenaWidth, state.arenaHeight, state.biome, state.terrainSeed)
+            val lookX = (u.x + moveX * 18f).coerceIn(28f, state.arenaWidth - 28f)
+            val lookY = (u.y + moveY * 18f).coerceIn(28f, state.arenaHeight - 28f)
+            val lookElev = terrainElevation(state.battleType, lookX, lookY, state.arenaWidth, state.arenaHeight, state.biome, state.terrainSeed)
+            val slopeSpeedMult = (1f - (lookElev - uElev) * 0.042f).coerceIn(0.76f, 1.16f)
+
             val unshieldedRushBoost = if (!u.hasShield && !curRanged && !u.isMounted && enemy?.isRanged == true) 1.12f else 1f
-            val spdMult = (if (nowRouting) 1.15f else if (blocking) 0.56f else 1f) * unshieldedRushBoost * (if (u.isPlayerTeam && rallyActive) 1.18f else 1f)
-            val vx = if (horseHaltedByPike) 0f else (moveX * u.baseSpeed * spdMult) + sepX * 48f
-            val vy = if (horseHaltedByPike) 0f else (moveY * u.baseSpeed * spdMult) + sepY * 48f
-            if (u.isMounted && (vx * vx + vy * vy) > 11664f && Random.nextFloat() < 0.02f) {
+            val spdMult = (if (nowRouting) 1.15f else if (blocking) 0.56f else 1f) * unshieldedRushBoost * (if (u.isPlayerTeam && rallyActive) 1.18f else 1f) * slopeSpeedMult
+
+            val desiredVx = if (horseHaltedByPike) -u.vx * 0.32f else (moveX * u.baseSpeed * spdMult) + sepX * 48f
+            val desiredVy = if (horseHaltedByPike) -u.vy * 0.32f else (moveY * u.baseSpeed * spdMult) + sepY * 48f
+
+            // Inertial acceleration damped by unit mass & knockback state (real warhorse weight)
+            val accelRate = when {
+                horseHaltedByPike -> 1f
+                nextKb > 0.02f -> min(1f, dt * 2.2f)
+                u.isMounted -> min(1f, dt * 2.4f)    // Gradual realistic horse acceleration & braking
+                else -> min(1f, dt * 6.8f)
+            }
+            val vx = (u.vx + (desiredVx - u.vx) * accelRate + impVx).coerceIn(-220f, 220f)
+            val vy = (u.vy + (desiredVy - u.vy) * accelRate + impVy).coerceIn(-220f, 220f)
+            val curMoveSpd = hypot(vx, vy)
+            val aiSpeedRatio = (curMoveSpd / u.baseSpeed.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            val nextMom = when {
+                horseHaltedByPike || nextStagger > 0.05f -> 0f
+                curMoveSpd > u.baseSpeed * 0.62f && hypot(moveX, moveY) > 0.25f ->
+                    (u.chargeMomentum + dt * (if (u.isMounted) 0.52f else 0.32f)).coerceAtMost(1f)
+                else -> (u.chargeMomentum - dt * 1.1f).coerceAtLeast(0f)
+            }
+            if (u.isMounted && (vx * vx + vy * vy) > 7800f && Random.nextFloat() < 0.022f) {
                 SoundManager.playCavalryCharge()
+            }
+            if (u.isMounted && curMoveSpd > 76f && Random.nextFloat() < 0.065f) {
+                spawnDust(nextParticles, u.x, u.y, 1)
             }
             val rawNx = (u.x + vx * dt).coerceIn(28f, state.arenaWidth - 28f)
             val rawNy = (u.y + vy * dt).coerceIn(28f, state.arenaHeight - 28f)
@@ -1783,7 +2187,8 @@ object BattleEngine {
             } else {
                 facing
             }
-            val smoothFacing = lerpAngleRad(u.facingAngle, desiredFacing, min(1f, dt * (if (u.isMounted) 6.5f else 10.5f)))
+            val aiMountedTurn = 3.6f - aiSpeedRatio * 1.95f
+            val smoothFacing = lerpAngleRad(u.facingAngle, desiredFacing, min(1f, dt * (if (u.isMounted) aiMountedTurn else 9.0f)))
 
             val aiCooldown = if (curRanged) {
                 if (u.isCrossbow) 1.95f else 1.38f
@@ -1792,7 +2197,11 @@ object BattleEngine {
                 WeaponKind.POLEARM -> 1.05f
                 else -> 0.92f
             }
-            val aiSwingDur = if (curRanged) 0.30f else if (curWeaponKind == WeaponKind.TWO_HANDED) 0.42f else 0.36f
+            val aiSwingDur = if (curRanged) 0.54f else when (curWeaponKind) {
+                WeaponKind.TWO_HANDED -> 0.56f
+                WeaponKind.POLEARM -> 0.44f
+                else -> 0.48f
+            }
             units[i] = u.copy(
                 x = nx,
                 y = ny,
@@ -1800,7 +2209,7 @@ object BattleEngine {
                 vy = vy,
                 hp = selfHpAfterBrace,
                 facingAngle = smoothFacing,
-                isBlocking = blocking && u.hasShield,
+                isBlocking = blocking && u.hasShield && nextStagger <= 0.04f,
                 isBraced = bracedNow,
                 ammo = curAmmo,
                 throwingAmmo = curThrowAmmo,
@@ -1810,7 +2219,11 @@ object BattleEngine {
                 attackCooldown = if (usedAttack) aiCooldown else nextCd,
                 swingAnimTimer = if (usedAttack) aiSwingDur else nextSwing,
                 hitFlashTimer = if (horseHaltedByPike) 0.22f else nextFlash,
-                hitRecoilTimer = if (horseHaltedByPike) 0.40f else nextRecoil,
+                hitRecoilTimer = if (horseHaltedByPike) 0.42f else nextRecoil,
+                knockbackTimer = if (horseHaltedByPike) 0.34f else nextKb,
+                staggerTimer = if (horseHaltedByPike) 0.48f else nextStagger,
+                chargeMomentum = nextMom,
+                elevation = uElev,
                 isRouting = nowRouting,
                 escaped = u.escaped || reachedEnemyEscape,
                 alive = if (reachedEnemyEscape) false else u.alive
@@ -1822,8 +2235,12 @@ object BattleEngine {
         for (p in projectiles) {
             val rem = p.lifeRemaining - dt
             if (rem <= 0f) continue
-            val px = p.x + p.vx * dt
-            val py = p.y + p.vy * dt
+            // Aerodynamic drag + realistic parabolic gravity
+            val dragFactor = (1f - p.drag * dt).coerceIn(0.85f, 1f)
+            val nVx = p.vx * dragFactor
+            val nVy = p.vy * dragFactor
+            val px = p.x + nVx * dt
+            val py = p.y + nVy * dt
             val nextVz = p.vz - 220f * dt
             val nextZ = (p.zHeight + p.vz * dt).coerceAtLeast(0f)
             if (px < 0f || px > state.arenaWidth || py < 0f || py > state.arenaHeight) continue
@@ -1840,7 +2257,10 @@ object BattleEngine {
                     }
                 }
             }
-            if (hitWall) continue
+            if (hitWall) {
+                spawnDust(nextParticles, px, py, 1)
+                continue
+            }
 
             var hitTarget = false
             if (nextZ <= 34f) {
@@ -1869,22 +2289,37 @@ object BattleEngine {
                                         u.isBlocking -> 0.18f // Active Shield Wall / Block stops most arrows
                                         else -> 0.30f
                                     }
+                                    val startElev = terrainElevation(state.battleType, p.startX, p.startY, state.arenaWidth, state.arenaHeight, state.biome, state.terrainSeed)
+                                    val highGroundBonus = if (startElev > u.elevation + 2.5f) 1.14f else 1f
                                     val effArmor = u.armor * (1f - p.armorPierce.coerceIn(0f, 0.7f))
-                                    val dmg = ((p.damage - effArmor * 0.28f).coerceAtLeast(6f)) * shieldCut
+                                    val dmg = ((p.damage * highGroundBonus - effArmor * 0.28f).coerceAtLeast(6f)) * shieldCut
                                     val nextHp = u.hp - dmg
                                     if (blocked) SoundManager.playShieldBlock() else SoundManager.playSwordClash()
-                                    if (nextParticles.size < 85) {
-                                        spawnSparks(nextParticles, u.x, u.y, if (blocked) 0xFFF3D58DL else 0xFFA62626L, 3)
+                                    if (nextParticles.size < 96) {
+                                        spawnSparks(nextParticles, u.x, u.y, if (blocked) 0xFFFFE58FL else 0xFFD93829L, if (blocked) 4 else 5)
+                                        if (!blocked) spawnDust(nextParticles, u.x, u.y, 1)
                                     }
+                                    val projLen = hypot(nVx, nVy).coerceAtLeast(1f)
+                                    val hitImp = (if (p.isJavelin) 128f else 62f) / u.mass.coerceAtLeast(0.8f)
                                     if (nextHp <= 0f) {
                                         SoundManager.playDeathToll()
                                         val slain = u.isCommanderLord && state.battleType != BattleType.TOURNAMENT && Random.nextFloat() < 0.12f
-                                        units[uIdx] = u.copy(hp = 0f, alive = false, hitFlashTimer = 0.2f, hitRecoilTimer = 0.24f, deathTimer = 6.5f, slainInBattle = slain)
+                                        units[uIdx] = u.copy(
+                                            hp = 0f, vx = u.vx + (nVx / projLen) * hitImp * 0.7f, vy = u.vy + (nVy / projLen) * hitImp * 0.7f,
+                                            alive = false, hitFlashTimer = 0.24f, hitRecoilTimer = 0.36f, deathTimer = 6.5f, slainInBattle = slain
+                                        )
                                         if (u.isHero || slain) {
                                             killFeed.add(0, if (slain) "CRITICAL! ${u.name} was slain by a missile!" else "${u.name} was struck down by a missile!")
                                         }
                                     } else {
-                                        units[uIdx] = u.copy(hp = nextHp, hitFlashTimer = 0.12f, hitRecoilTimer = 0.16f)
+                                        units[uIdx] = u.copy(
+                                            hp = nextHp,
+                                            vx = u.vx + (nVx / projLen) * hitImp,
+                                            vy = u.vy + (nVy / projLen) * hitImp,
+                                            hitFlashTimer = 0.20f,
+                                            hitRecoilTimer = 0.30f,
+                                            staggerTimer = if (p.isJavelin && !blocked) 0.24f else if (!blocked) 0.12f else u.staggerTimer
+                                        )
                                     }
                                     hitTarget = true
                                     break@cellSearch
@@ -1896,7 +2331,9 @@ object BattleEngine {
                 }
             }
             if (!hitTarget && (nextZ > 0f || nextVz > 0f)) {
-                survivingProjectiles.add(p.copy(x = px, y = py, zHeight = nextZ, vz = nextVz, lifeRemaining = rem))
+                survivingProjectiles.add(p.copy(x = px, y = py, vx = nVx, vy = nVy, zHeight = nextZ, vz = nextVz, lifeRemaining = rem))
+            } else if (!hitTarget && nextZ <= 0f) {
+                spawnDust(nextParticles, px, py, 2)
             }
         }
 
@@ -1964,6 +2401,160 @@ object BattleEngine {
             }
         }
 
+        // 4b. Deep Siege Simulation: Battering Ram, Flank Siege Towers, Boiling Oil & Inner Keep Capture
+        gate?.let { g ->
+            val attackersArePlayer = state.battleType == BattleType.SIEGE_ASSAULT
+            var ramHp = g.batteringRamHp
+            var ramProg = g.batteringRamProgress
+            var lHp = g.leftTowerHp
+            var lProg = g.leftTowerProgress
+            var rHp = g.rightTowerHp
+            var rProg = g.rightTowerProgress
+            var gateHp = g.hp
+            var oilCd = (g.boilingOilCooldown - dt).coerceAtLeast(0f)
+            var oilFlash = (g.oilFlashTimer - dt).coerceAtLeast(0f)
+            var keepProg = g.keepCaptureProgress
+
+            val ramZ = g.y + 340f - ramProg * 288f
+            val lTowZ = g.y + 360f - lProg * 318f
+            val rTowZ = g.y + 360f - rProg * 318f
+
+            var ramEscorts = 0
+            var lEscorts = 0
+            var rEscorts = 0
+            var gateAttackers = 0
+            var gateDefenders = 0
+            var keepAttackers = 0
+            var keepDefenders = 0
+
+            for (u in units) {
+                if (!u.alive) continue
+                val isAtk = (u.isPlayerTeam == attackersArePlayer)
+                if (isAtk) {
+                    if (hypot(u.x - g.x, u.y - ramZ) < 160f) ramEscorts += if (u.isHero) 2 else 1
+                    if (hypot(u.x - 480f, u.y - lTowZ) < 155f) lEscorts += if (u.isHero) 2 else 1
+                    if (hypot(u.x - 1920f, u.y - rTowZ) < 155f) rEscorts += if (u.isHero) 2 else 1
+                    if (abs(u.x - g.x) < 135f && u.y in (g.y - 20f)..(g.y + 135f)) gateAttackers++
+                    if (abs(u.x - g.x) < 220f && u.y < 245f) keepAttackers += if (u.isHero) 2 else 1
+                } else {
+                    if (abs(u.x - g.x) < 190f && u.y in (g.y - 110f)..(g.y + 100f)) gateDefenders++
+                    if (abs(u.x - g.x) < 220f && u.y < 245f) keepDefenders += if (u.isHero) 2 else 1
+                }
+            }
+
+            // Advance Battering Ram & rhythmic gate slams
+            if (ramHp > 0f && gateHp > 0f) {
+                if (ramProg < 0.98f) {
+                    val pushSpeed = 0.022f + (ramEscorts.coerceAtMost(8) * 0.0085f)
+                    ramProg = (ramProg + pushSpeed * dt).coerceAtMost(1f)
+                    if (ramProg >= 0.98f) {
+                        killFeed.add(0, "Battering ram reached the main gate!")
+                        SoundManager.playHeavyBash()
+                    }
+                } else {
+                    // Continuous pounding slams on the gate!
+                    val prevTick = (state.elapsedSeconds / 2.2f).toInt()
+                    val nowTick = ((state.elapsedSeconds + dt) / 2.2f).toInt()
+                    if (nowTick > prevTick) {
+                        val ramDmg = 52f + ramEscorts.coerceAtMost(6) * 7f
+                        gateHp = (gateHp - ramDmg).coerceAtLeast(0f)
+                        SoundManager.playHeavyBash()
+                        spawnSparks(nextParticles, g.x, g.y + 8f, 0xFFE5B55CL, 7)
+                        spawnDust(nextParticles, g.x, g.y + 18f, 4)
+                        if (nextPops.size < 28) nextPops.add(DamagePop("RAM -${ramDmg.toInt()}!", g.x, g.y - 26f, 0xFFFFD166L))
+                        nextShakeTimer = max(nextShakeTimer, 0.35f)
+                        if (gateHp <= 0f) {
+                            killFeed.add(0, "The Battering Ram shattered the gate! Charge the Keep!")
+                            nextShakeTimer = max(nextShakeTimer, 0.65f)
+                        }
+                    }
+                }
+                // Defender arrow/tower attrition on ram
+                if (gateDefenders > 0) {
+                    ramHp = (ramHp - (1.8f + gateDefenders.coerceAtMost(8) * 0.85f) * dt).coerceAtLeast(0f)
+                    if (ramHp <= 0f) killFeed.add(0, "Defenders shattered the battering ram!")
+                }
+            }
+
+            // Advance Left & Right Flank Siege Towers
+            if (lHp > 0f && lProg < 0.98f) {
+                val spd = 0.018f + (lEscorts.coerceAtMost(6) * 0.008f)
+                lProg = (lProg + spd * dt).coerceAtMost(1f)
+                if (lProg >= 0.98f) {
+                    SoundManager.playWarHorn()
+                    killFeed.add(0, "West siege tower locked onto the parapet!")
+                }
+            }
+            if (rHp > 0f && rProg < 0.98f) {
+                val spd = 0.018f + (rEscorts.coerceAtMost(6) * 0.008f)
+                rProg = (rProg + spd * dt).coerceAtMost(1f)
+                if (rProg >= 0.98f) {
+                    SoundManager.playWarHorn()
+                    killFeed.add(0, "East siege tower locked onto the parapet!")
+                }
+            }
+
+            // Defender Boiling Oil burst at the gatehouse!
+            if (gateHp > 0f && gateDefenders > 0 && (gateAttackers >= 2 || (ramHp > 0f && ramProg >= 0.98f))) {
+                if (oilCd <= 0f) {
+                    oilCd = 7.5f
+                    oilFlash = 1.4f
+                    SoundManager.playHeavyBash()
+                    spawnSparks(nextParticles, g.x, g.y + 24f, 0xFFFF7A18L, 12)
+                    spawnDust(nextParticles, g.x, g.y + 32f, 5)
+                    if (nextPops.size < 28) nextPops.add(DamagePop("BOILING OIL!", g.x, g.y - 34f, 0xFFFF7A18L))
+                    if (ramHp > 0f && ramProg >= 0.98f) {
+                        ramHp = (ramHp - 28f).coerceAtLeast(0f)
+                    }
+                    for (idx in units.indices) {
+                        val u = units[idx]
+                        if (!u.alive || (u.isPlayerTeam == attackersArePlayer).not()) continue
+                        if (abs(u.x - g.x) < 125f && u.y in (g.y - 10f)..(g.y + 115f)) {
+                            val dmg = if (u.isHero) 12f else 18f
+                            val nh = u.hp - dmg
+                            units[idx] = if (nh <= 0f) {
+                                u.copy(hp = 0f, alive = false, hitFlashTimer = 0.25f, deathTimer = 6.0f)
+                            } else {
+                                u.copy(hp = nh, hitFlashTimer = 0.22f, hitRecoilTimer = 0.25f)
+                            }
+                        }
+                    }
+                    killFeed.add(0, "Defenders poured boiling oil over the gate!")
+                }
+            }
+
+            val updatedGate = g.copy(
+                hp = gateHp,
+                batteringRamHp = ramHp,
+                batteringRamProgress = ramProg,
+                leftTowerHp = lHp,
+                leftTowerProgress = lProg,
+                rightTowerHp = rHp,
+                rightTowerProgress = rProg,
+                boilingOilCooldown = oilCd,
+                oilFlashTimer = oilFlash,
+                keepCaptureProgress = keepProg
+            )
+
+            // Inner Keep Flag Capture once any wall access opens!
+            if (updatedGate.anyWallAccess && (keepAttackers > 0 || keepDefenders > 0)) {
+                val net = (keepAttackers - keepDefenders).coerceIn(-6, 6)
+                if (net != 0) {
+                    val prevKeep = keepProg
+                    keepProg = (keepProg + net * 0.036f * dt).coerceIn(-1f, 1f)
+                    if (prevKeep < 0f && keepProg >= 0f) {
+                        killFeed.add(0, "The inner Keep banner is contested!")
+                    }
+                    if (keepProg >= 1f) {
+                        keepVictoryTriggered = true
+                        keepAttackerWon = attackersArePlayer
+                        killFeed.add(0, "The inner Keep has been captured!")
+                    }
+                }
+            }
+            gate = updatedGate.copy(keepCaptureProgress = keepProg)
+        }
+
         // 5. Victory / Defeat Check & Escape Zone Proximity (single pass)
         var heroAfter: BattleUnit? = null
         var activePlayerCount = 0
@@ -1980,8 +2571,8 @@ object BattleEngine {
         val playerAlive = activePlayerCount + nextPlayerReserves.size
         val enemyAlive = activeEnemyCount + nextEnemyReserves.size
         val heroDead = heroAfter?.alive == false
-        val finished = enemyAlive == 0 || playerAlive == 0 || (state.battleType == BattleType.TOURNAMENT && heroDead)
-        val playerWon = enemyAlive == 0 && !(state.battleType == BattleType.TOURNAMENT && heroDead)
+        val finished = keepVictoryTriggered || enemyAlive == 0 || playerAlive == 0 || (state.battleType == BattleType.TOURNAMENT && heroDead)
+        val playerWon = if (keepVictoryTriggered) keepAttackerWon else (enemyAlive == 0 && !(state.battleType == BattleType.TOURNAMENT && heroDead))
 
         return state.copy(
             units = units,
@@ -1995,7 +2586,7 @@ object BattleEngine {
             rallyCooldown = (state.rallyCooldown - dt).coerceAtLeast(0f),
             rallyActiveTimer = (state.rallyActiveTimer - dt).coerceAtLeast(0f),
             heroSpecialCooldown = (state.heroSpecialCooldown - dt).coerceAtLeast(0f),
-            screenShakeTimer = (state.screenShakeTimer - dt).coerceAtLeast(0f),
+            screenShakeTimer = nextShakeTimer,
             elapsedSeconds = state.elapsedSeconds + dt,
             volleySyncTimer = nextVolleyTimer,
             isFinished = finished,
@@ -2027,8 +2618,14 @@ object BattleEngine {
                 ry = obs.y + (dy / dist) * minD
             }
         }
-        if (gate != null && !gate.isBreached) {
-            if (abs(rx - gate.x) < gate.width * 0.5f + unitRadius && abs(ry - gate.y) < 18f + unitRadius) {
+        if (gate != null) {
+            if (!gate.isBreached && abs(rx - gate.x) < gate.width * 0.5f + unitRadius && abs(ry - gate.y) < 18f + unitRadius) {
+                ry = if (ry >= gate.y) gate.y + 18f + unitRadius else gate.y - 18f - unitRadius
+            }
+            if (!gate.leftTowerDeployed && abs(rx - 480f) < 88f + unitRadius && abs(ry - gate.y) < 18f + unitRadius) {
+                ry = if (ry >= gate.y) gate.y + 18f + unitRadius else gate.y - 18f - unitRadius
+            }
+            if (!gate.rightTowerDeployed && abs(rx - 1920f) < 88f + unitRadius && abs(ry - gate.y) < 18f + unitRadius) {
                 ry = if (ry >= gate.y) gate.y + 18f + unitRadius else gate.y - 18f - unitRadius
             }
         }

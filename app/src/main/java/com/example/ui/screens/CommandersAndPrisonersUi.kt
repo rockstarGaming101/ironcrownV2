@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -17,12 +16,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.data.WorldCatalog
 import com.example.engine.CampaignEngine
 import com.example.model.*
@@ -44,7 +40,7 @@ fun LazyListScope.capturedLordsSection(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Default.Gavel, contentDescription = null, tint = BurnishedGold, modifier = Modifier.size(18.dp))
             Text(
-                "NOBLE CAPTIVES IN CHAINS (${campaign.capturedLords.size})",
+                "Noble captives in chains (${campaign.capturedLords.size})",
                 style = MaterialTheme.typography.labelLarge,
                 color = BurnishedGold
             )
@@ -58,10 +54,10 @@ fun LazyListScope.capturedLordsSection(
         WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = CrimsonBanner.copy(alpha = 0.85f)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Image(
-                        painter = painterResource(id = cultureNpcPortraitRes(lord.culture)),
+                    LowPolyPortrait(
+                        culture = lord.culture,
+                        seed = lord.id.hashCode(),
                         contentDescription = lord.name,
-                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(46.dp)
                             .clip(CircleShape)
@@ -92,7 +88,7 @@ fun LazyListScope.capturedLordsSection(
                         border = BorderStroke(1.dp, ForestEmerald),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
                     ) {
-                        Text("Release +Fame", style = MaterialTheme.typography.labelSmall, color = ForestEmerald)
+                        Text("Release +fame", style = MaterialTheme.typography.labelSmall, color = ForestEmerald)
                     }
                 }
 
@@ -112,7 +108,7 @@ fun LazyListScope.capturedLordsSection(
                         colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner, contentColor = WarmParchment),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
                     ) {
-                        Text("Execute (+Dread)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("Execute (+dread)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -129,7 +125,7 @@ fun LazyListScope.npcCommandersSection(
 ) {
     item {
         Text(
-            "NPC COMMANDERS (${campaign.clan.companionIds.size}/${CampaignEngine.maxCompanionLimit(campaign)})",
+            "Npc commanders (${campaign.clan.companionIds.size}/${CampaignEngine.maxCompanionLimit(campaign)})",
             style = MaterialTheme.typography.labelLarge,
             color = BurnishedGold
         )
@@ -159,10 +155,10 @@ fun LazyListScope.npcCommandersSection(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Image(
-                        painter = painterResource(id = cultureNpcPortraitRes(cmp.culture)),
+                    LowPolyPortrait(
+                        culture = cmp.culture,
+                        seed = cmp.id.hashCode(),
                         contentDescription = cmp.name,
-                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(50.dp)
                             .clip(RoundedCornerShape(8.dp))
@@ -230,7 +226,7 @@ fun LazyListScope.npcCommandersSection(
                         modifier = Modifier.fillMaxWidth().testTag("dispatch_commander_$cid"),
                         colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald, contentColor = WarmParchment)
                     ) {
-                        Text("Dispatch Field Warband (Splits 12 Troops to Hunt Enemies)")
+                        Text("Dispatch field warband (splits 12 troops to hunt enemies)")
                     }
                 }
             }
@@ -267,12 +263,12 @@ fun ExecuteLordConfirmDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner, contentColor = WarmParchment),
                 modifier = Modifier.testTag("confirm_execute_lord_button")
             ) {
-                Text("Execute Prisoner")
+                Text("Execute prisoner")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Spare Life", color = PaleGold)
+                Text("Spare life", color = PaleGold)
             }
         }
     )

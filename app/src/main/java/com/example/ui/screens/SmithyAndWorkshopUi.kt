@@ -49,9 +49,9 @@ fun SmithyDialog(
     val smithChars = remember(campaign.clan.companionIds, campaign.dispatchedCommanders, campaign.clan.caravans) {
         SmithingEngine.availableSmithCharacters(campaign)
     }
-    var selectedCharId by remember { mutableStateOf("HERO") }
+    var selectedCharId by remember { mutableStateOf("Hero") }
     if (smithChars.none { it.first == selectedCharId }) {
-        selectedCharId = "HERO"
+        selectedCharId = "Hero"
     }
 
     var activeTab by remember { mutableIntStateOf(0) }
@@ -338,7 +338,7 @@ private fun ForgeTabContent(
         modifier = Modifier.fillMaxSize()
     ) {
         item {
-            Text("WEAPON DESIGN CLASS", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+            Text("Weapon design class", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
             Spacer(Modifier.height(4.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(SmithingWeaponClass.entries) { wc ->
@@ -403,7 +403,7 @@ private fun ForgeTabContent(
 
         item {
             WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
-                Text("BLADE SIZE & CUSTOM NAME", style = MaterialTheme.typography.labelLarge, color = PaleGold)
+                Text("Blade size & custom name", style = MaterialTheme.typography.labelLarge, color = PaleGold)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${(sizeScale * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
                     Slider(
@@ -416,7 +416,7 @@ private fun ForgeTabContent(
                 OutlinedTextField(
                     value = customName,
                     onValueChange = onCustomNameChange,
-                    label = { Text("Custom Weapon Name (optional)") },
+                    label = { Text("Custom weapon name (optional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -442,7 +442,7 @@ private fun ForgeTabContent(
                 ) {
                     Icon(Icons.Default.Hardware, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("FORGE WEAPON (22 Stamina)", fontWeight = FontWeight.Bold)
+                    Text("Forge weapon (22 stamina)", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -531,7 +531,7 @@ private fun RefineTabContent(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(label, style = MaterialTheme.typography.titleSmall, color = PaleGold)
-                        Text("Cost: $stamCost Stamina", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
+                        Text("Cost: $stamCost stamina", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
                     }
                     Button(
                         onClick = { onRefine(charId, recipeId) },
@@ -566,7 +566,7 @@ private fun OrdersTabContent(
         if (orders.isEmpty()) {
             item {
                 WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("All smithing commissions in this town have been fulfilled. Check back soon!", color = AgedScroll)
+                    Text("All smithing commissions in this town have been fulfilled. check back soon!", color = AgedScroll)
                 }
             }
         } else {
@@ -606,7 +606,7 @@ private fun OrdersTabContent(
                             colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald, contentColor = WarmParchment),
                             modifier = Modifier.fillMaxWidth().testTag("fulfill_order_${ord.id}")
                         ) {
-                            Text("Forge & Deliver Commission (22 Stam)")
+                            Text("Forge & deliver commission (22 stam)")
                         }
                     }
                 }
@@ -634,7 +634,7 @@ fun LazyListScope.townWorkshopsAndCaravanSection(
         WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = FrostCyan) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Merchant Guild — Caravans ($activeCaravans/$maxCaravans)", style = MaterialTheme.typography.titleLarge, color = PaleGold)
+                    Text("Merchant guild — caravans ($activeCaravans/$maxCaravans)", style = MaterialTheme.typography.titleLarge, color = PaleGold)
                     Text(
                         "Assign an idle companion to lead a permanent Calradian Trade Caravan from ${settlement.name} (2,800g Standard / 4,500g Elite).",
                         style = MaterialTheme.typography.bodySmall,
@@ -650,7 +650,7 @@ fun LazyListScope.townWorkshopsAndCaravanSection(
                     colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
                     modifier = Modifier.testTag("open_form_caravan_button")
                 ) {
-                    Text("Form Caravan")
+                    Text("Form caravan")
                 }
             }
         }
@@ -660,7 +660,7 @@ fun LazyListScope.townWorkshopsAndCaravanSection(
     val maxWs = WorkshopAndCaravanEngine.maxWorkshops(campaign)
     item {
         Text(
-            "TOWN WORKSHOPS — ${settlement.name.uppercase()} ($ownedCount/$maxWs CLAN SLOTS)",
+            "Town workshops — ${settlement.name.lowercase()} ($ownedCount/$maxWs clan slots)",
             style = MaterialTheme.typography.labelLarge,
             color = BurnishedGold
         )
@@ -724,7 +724,7 @@ fun LazyListScope.townWorkshopsAndCaravanSection(
                                 onClick = { SoundManager.playUiClick(); onToggleWorkshopWarehouse(settlement.id, ws.id) },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                             ) {
-                                Text(if (ws.storeOutputInWarehouse) "Mode: Store" else "Mode: Sell", style = MaterialTheme.typography.labelSmall, color = PaleGold)
+                                Text(if (ws.storeOutputInWarehouse) "Mode: store" else "Mode: sell", style = MaterialTheme.typography.labelSmall, color = PaleGold)
                             }
                         }
                         item {
@@ -742,7 +742,7 @@ fun LazyListScope.townWorkshopsAndCaravanSection(
                                     colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
-                                    Text("Collect Output", style = MaterialTheme.typography.labelSmall)
+                                    Text("Collect output", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
@@ -802,7 +802,7 @@ fun FormCaravanDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = ForgedIron,
-        title = { Text("Form Caravan — $settlementName", color = PaleGold) },
+        title = { Text("Form caravan — $settlementName", color = PaleGold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -817,7 +817,7 @@ fun FormCaravanDialog(
                         color = CrimsonBanner
                     )
                 } else {
-                    Text("Caravan Master:", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+                    Text("Caravan master:", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
                     leaders.forEach { cmp ->
                         val active = cmp.id == selectedLeaderId
                         Surface(
@@ -842,7 +842,7 @@ fun FormCaravanDialog(
                         FilterChip(
                             selected = isElite,
                             onClick = { SoundManager.playUiClick(); isElite = true },
-                            label = { Text("Elite Guarded (4,500g)") }
+                            label = { Text("Elite guarded (4,500g)") }
                         )
                     }
                 }

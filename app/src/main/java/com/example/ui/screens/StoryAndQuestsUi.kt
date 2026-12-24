@@ -43,7 +43,7 @@ fun StoryAndQuestsDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BurnishedGold)
-                Text("Chronicle & Quests", style = MaterialTheme.typography.titleLarge)
+                Text("Chronicle & quests", style = MaterialTheme.typography.titleLarge)
             }
         },
         text = {
@@ -94,7 +94,7 @@ fun StoryAndQuestsDialog(
                                 },
                                 modifier = Modifier.fillMaxWidth().testTag("skip_prologue_tutorial_button")
                             ) {
-                                Text("Skip Prologue Tutorial (+150g)", color = BurnishedGold, style = MaterialTheme.typography.labelSmall)
+                                Text("Skip prologue tutorial (+150g)", color = BurnishedGold, style = MaterialTheme.typography.labelSmall)
                             }
                         }
                         if (!campaign.clan.clanFounded) {
@@ -107,14 +107,14 @@ fun StoryAndQuestsDialog(
                                 colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
                                 modifier = Modifier.fillMaxWidth().testTag("establish_clan_button")
                             ) {
-                                Text("Establish Clan Banner (Tier 1)", fontWeight = FontWeight.Bold)
+                                Text("Establish clan banner (tier 1)", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
 
                 item {
-                    Text("ACTIVE SETTLEMENT & WAR QUESTS (${campaign.activeQuests.size})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+                    Text("Active settlement & war quests (${campaign.activeQuests.size})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
                 }
 
                 if (campaign.activeQuests.isEmpty()) {
@@ -136,7 +136,7 @@ fun StoryAndQuestsDialog(
                             Text(q.title, style = MaterialTheme.typography.titleSmall, color = PaleGold)
                             Text(q.description, style = MaterialTheme.typography.bodySmall, color = AgedScroll)
                             if (destName != null) {
-                                Text("Destination: $destName (Completes automatically on arrival)", style = MaterialTheme.typography.labelSmall, color = AmberTorch)
+                                Text("Destination: $destName (completes automatically on arrival)", style = MaterialTheme.typography.labelSmall, color = AmberTorch)
                             }
                             Text(
                                 "Progress: ${q.progress}/${q.targetCount}  •  Reward: ${q.rewardGold}g, +${q.rewardRenown} Fame  •  Due Day ${q.expiresDay}",
@@ -153,7 +153,7 @@ fun StoryAndQuestsDialog(
                                     colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald, contentColor = WarmParchment),
                                     modifier = Modifier.testTag("claim_quest_${q.id}")
                                 ) {
-                                    Text("Claim Reward")
+                                    Text("Claim reward")
                                 }
                             }
                         }

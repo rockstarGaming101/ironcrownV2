@@ -63,6 +63,13 @@ object WorkshopAndCaravanEngine {
     }
 
     fun convertWorkshopType(state: CampaignState, townId: String, workshopId: String, newType: WorkshopType): Outcome {
+        val town = state.settlements.firstOrNull { it.id == townId }
+            ?: return Outcome(state, "Town not found.", false)
+        val existing = town.workshops.firstOrNull { it.id == workshopId && it.isPlayerOwned }
+            ?: return Outcome(state, "You do not own this workshop.", false)
+        if (existing.type == newType) {
+            return Outcome(state, "Workshop is already a ${newType.label}.", false)
+        }
         val convertCost = 200
         if (state.playerGold < convertCost) {
             return Outcome(state, "Need $convertCost Denars to retool workshop.", false)

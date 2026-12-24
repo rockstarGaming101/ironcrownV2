@@ -8,35 +8,35 @@ enum class CultureId(
     val colorHex: Long,
     val sigil: BannerSigil
 ) {
-    EMPIRE("Calradian Empire", "+15% Infantry Armor & +10% Siege Speed", 0xFF7B4E93, BannerSigil.CROWN),
-    VLANDIR("Kingdom of Vlandia", "+20% Heavy Cavalry Charge & +10% Battle XP", 0xFFB23A36, BannerSigil.LION),
-    STYRGJA("Principality of Sturgia", "+15% Infantry Melee & +20% Snow Speed", 0xFF538E9B, BannerSigil.AXE),
-    KHUZAAR("Khuzait Khanate", "+18% Map Speed & +15% Mounted Archery", 0xFF2B8C82, BannerSigil.DRAGON),
-    ASARAI("Aserai Sultanate", "+15% Trade Profit & +15% Caravan Income", 0xFFC29B48, BannerSigil.CRESCENT),
-    BATTANIA("High Kingdom of Battania", "+20% Archer Damage & +20% Forest Speed", 0xFF3E7D54, BannerSigil.STAG)
+    EMPIRE("Calradian empire", "+15% Infantry Armor & +10% Siege Speed", 0xFF7B4E93, BannerSigil.CROWN),
+    VLANDIR("Kingdom of vlandia", "+20% Heavy Cavalry Charge & +10% Battle XP", 0xFFB23A36, BannerSigil.LION),
+    STYRGJA("Principality of sturgia", "+15% Infantry Melee & +20% Snow Speed", 0xFF538E9B, BannerSigil.AXE),
+    KHUZAAR("Khuzait khanate", "+18% Map Speed & +15% Mounted Archery", 0xFF2B8C82, BannerSigil.DRAGON),
+    ASARAI("Aserai sultanate", "+15% Trade Profit & +15% Caravan Income", 0xFFC29B48, BannerSigil.CRESCENT),
+    BATTANIA("High kingdom of battania", "+20% Archer Damage & +20% Forest Speed", 0xFF3E7D54, BannerSigil.STAG)
 }
 
 enum class HeroBackground(val title: String, val description: String, val startingGold: Int) {
-    NOBLE_SQUIRE("Dispossessed Squire", "Trained in lance and command. Starts with +2 Leadership, +1 Charisma & Heavy Mail.", 1200),
-    MERCHANT_CARAVANER("Caravan Master", "Knows every tariff and trade road. Starts with +2 Trade, +2 Charisma & 2,400 Denars.", 2400),
-    STEPPE_OUTRIDER("Steppe Outrider", "Hardened border scout. Starts with +2 Tactics, +1 Prowess & Swift Steppe Mount.", 1400),
-    SIEGE_ENGINEER("Master Sapper", "Veteran of wall breaches. Starts with +2 Medicine, +1 Tactics & Balanced Troops.", 1500)
+    NOBLE_SQUIRE("Dispossessed squire", "Trained in lance and command. Starts with +2 Leadership, +1 Charisma & Heavy Mail.", 1200),
+    MERCHANT_CARAVANER("Caravan master", "Knows every tariff and trade road. Starts with +2 Trade, +2 Charisma & 2,400 Denars.", 2400),
+    STEPPE_OUTRIDER("Steppe outrider", "Hardened border scout. Starts with +2 Tactics, +1 Prowess & Swift Steppe Mount.", 1400),
+    SIEGE_ENGINEER("Master sapper", "Veteran of wall breaches. Starts with +2 Medicine, +1 Tactics & Balanced Troops.", 1500)
 }
 
 enum class BannerSigil(val label: String) {
-    CROWN("Iron Crown"),
-    LION("Golden Lion"),
-    DRAGON("Crimson Wyrm"),
-    AXE("Twin Axes"),
-    CRESCENT("Desert Crescent"),
-    STAG("Highland Stag")
+    CROWN("Iron crown"),
+    LION("Golden lion"),
+    DRAGON("Crimson wyrm"),
+    AXE("Twin axes"),
+    CRESCENT("Desert crescent"),
+    STAG("Highland stag")
 }
 
 enum class TroopFormation(val label: String) {
     INFANTRY("Infantry"),
     ARCHERS("Archers"),
     CAVALRY("Cavalry"),
-    HORSE_ARCHERS("Horse Archers")
+    HORSE_ARCHERS("Horse archers")
 }
 
 enum class EquipmentSlot(val label: String) {
@@ -47,8 +47,8 @@ enum class EquipmentSlot(val label: String) {
 }
 
 enum class WeaponKind(val label: String) {
-    ONE_HANDED("One-Handed"),
-    TWO_HANDED("Two-Handed"),
+    ONE_HANDED("One-handed"),
+    TWO_HANDED("Two-handed"),
     POLEARM("Polearm"),
     BOW("Warbow")
 }
@@ -60,17 +60,17 @@ enum class TradeGoodId(
     val weight: Float
 ) {
     GRAIN("Grain", 18, true, 1.0f),
-    MEAT("Salted Meat", 32, true, 1.0f),
-    BEER("Ale & Beer", 38, true, 1.2f),
-    IRON_ORE("Iron Ore", 46, false, 1.5f),
+    MEAT("Salted meat", 32, true, 1.0f),
+    BEER("Ale & beer", 38, true, 1.2f),
+    IRON_ORE("Iron ore", 46, false, 1.5f),
     HARDWOOD("Hardwood", 28, false, 1.5f),
-    WOOL("Raw Wool", 24, false, 1.0f),
-    SALT("Rock Salt", 42, false, 1.0f),
-    FUR("Winter Furs", 65, false, 1.0f),
-    WINE("Vintage Wine", 72, true, 1.2f),
-    SILK("Raw Silk", 96, false, 0.8f),
-    SPICES("Eastern Spices", 118, false, 0.7f),
-    VELVET("Imperial Velvet", 145, false, 0.8f)
+    WOOL("Raw wool", 24, false, 1.0f),
+    SALT("Rock salt", 42, false, 1.0f),
+    FUR("Winter furs", 65, false, 1.0f),
+    WINE("Vintage wine", 72, true, 1.2f),
+    SILK("Raw silk", 96, false, 0.8f),
+    SPICES("Eastern spices", 118, false, 0.7f),
+    VELVET("Imperial velvet", 145, false, 0.8f)
 }
 
 enum class SettlementType(val label: String) {
@@ -81,47 +81,47 @@ enum class SettlementType(val label: String) {
 
 enum class WorkshopType(val label: String, val inputGood: TradeGoodId, val baseDailyProfit: Int, val cost: Int) {
     BREWERY("Brewery", TradeGoodId.GRAIN, 115, 1800),
-    SMITHY("Armorer Smithy", TradeGoodId.IRON_ORE, 145, 2400),
-    VELVET_WEAVERY("Velvet Weavery", TradeGoodId.SILK, 175, 3200),
+    SMITHY("Armorer smithy", TradeGoodId.IRON_ORE, 145, 2400),
+    VELVET_WEAVERY("Velvet weavery", TradeGoodId.SILK, 175, 3200),
     TANNERY("Tannery", TradeGoodId.FUR, 130, 2100),
-    WOOD_WORKSHOP("Bowyer & Woodshop", TradeGoodId.HARDWOOD, 120, 1900)
+    WOOD_WORKSHOP("Bowyer & woodshop", TradeGoodId.HARDWOOD, 120, 1900)
 }
 
 enum class AllegianceType(val label: String) {
-    INDEPENDENT("Independent Clan"),
-    MERCENARY("Mercenary Company"),
-    VASSAL("Sworn Vassal"),
-    RULER("Sovereign Monarch")
+    INDEPENDENT("Independent clan"),
+    MERCENARY("Mercenary company"),
+    VASSAL("Sworn vassal"),
+    RULER("Sovereign monarch")
 }
 
 enum class DiplomaticStance(val label: String) {
     NEUTRAL("Neutral"),
-    NON_AGGRESSION("Non-Aggression Pact"),
-    TRADE_PACT("Trade Agreement"),
-    ALLIANCE("Military Alliance"),
-    COALITION("Grand Coalition"),
-    VASSAL("Vassal Realm"),
-    WAR("At War")
+    NON_AGGRESSION("Non-aggression pact"),
+    TRADE_PACT("Trade agreement"),
+    ALLIANCE("Military alliance"),
+    COALITION("Grand coalition"),
+    VASSAL("Vassal realm"),
+    WAR("At war")
 }
 
 enum class StrategicOrderType(val label: String, val summary: String) {
-    NONE("Autonomous Patrol", "Lords patrol borders and pursue targets of opportunity."),
-    ATTACK_SETTLEMENT("Attack Objective", "Allied lords muster and march to besiege the designated stronghold."),
-    DEFEND_SETTLEMENT("Defend Stronghold", "Allied lords converge to guard and relieve the designated fief."),
-    RALLY_POINT("Muster at Rally Point", "Allied banners gather at the designated field position."),
-    FOLLOW_MARSHAL("Follow Marshal in Battle", "Allied warbands ride closely with the Marshal/Sovereign and reinforce battles.")
+    NONE("Autonomous patrol", "Chiefs patrol borders and pursue targets of opportunity."),
+    ATTACK_SETTLEMENT("Attack objective", "Allied chiefs muster and march to besiege the designated stronghold."),
+    DEFEND_SETTLEMENT("Defend stronghold", "Allied chiefs converge to guard and relieve the designated fief."),
+    RALLY_POINT("Muster at rally point", "Allied banners gather at the designated field position."),
+    FOLLOW_MARSHAL("Follow marshal in battle", "Allied warbands ride closely with the marshal/sovereign and reinforce battles.")
 }
 
 enum class EnvoyPurpose(val label: String) {
-    DECLARE_WAR("War Declaration"),
-    PROPOSE_PEACE("Peace Offer"),
-    TREATY_DEAL("Diplomatic Accord")
+    DECLARE_WAR("War declaration"),
+    PROPOSE_PEACE("Peace offer"),
+    TREATY_DEAL("Diplomatic accord")
 }
 
 enum class EnvoyOutcomeStatus(val label: String) {
     ACCEPTED("Accepted"),
     REJECTED("Rejected"),
-    COUNTER_OFFER("Counter-Terms Proposed")
+    COUNTER_OFFER("Counter-terms proposed")
 }
 
 @JsonClass(generateAdapter = true)
@@ -591,7 +591,7 @@ data class CampaignState(
     val campaignName: String,
     val day: Int = 1,
     val hourOfDay: Float = 8f,
-    val isPaused: Boolean = true,
+    val isPaused: Boolean = false,
     val timeSpeed: Int = 1,
     val playerX: Float,
     val playerY: Float,

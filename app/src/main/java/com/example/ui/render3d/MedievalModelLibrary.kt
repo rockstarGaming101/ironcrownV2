@@ -1,69 +1,107 @@
 package com.example.ui.render3d
 
+import android.content.Context
 import kotlin.math.*
 
 /**
- * Anatomical & historically grounded medieval 3D mesh library.
- * Unified local axes across horses, riders, weapons, shields, and helmets:
- * +X = forward, +Y = up, +Z = right. Zero glued boxes on character limbs or armor.
+ * Medieval 3D mesh library backed by dedicated Iron Crown GLB 2.0 assets when [context] is available,
+ * with procedural SculptMeshBuilder geometry as clean fallback.
+ * Unified local axes: +X = forward/right, +Y = up.
  */
-class MedievalModelLibrary {
+class MedievalModelLibrary(
+    private val context: Context? = null,
+    private val deferredUpload: Boolean = false
+) {
+
+    private class PendingMeshUpload(
+        val slot: Int,
+        val handle: MeshHandle,
+        val buildCpu: () -> FloatArray
+    )
 
     private var slotCounter = 0
+    private val pendingUploads = ArrayDeque<PendingMeshUpload>()
 
-    private fun uploadCached(buildCpu: () -> FloatArray): MeshHandle {
+    val isFullyUploaded: Boolean
+        get() = pendingUploads.isEmpty()
+
+    private fun uploadCached(activeInScenes: Boolean = true, buildCpu: () -> FloatArray): MeshHandle {
         val slot = slotCounter++
-        val arr = getOrBuildCpuMesh(slot) { buildCpu() }
+        if (deferredUpload) {
+            val handle = MeshHandle.empty()
+            if (activeInScenes) {
+                pendingUploads.addLast(PendingMeshUpload(slot, handle, buildCpu))
+            }
+            return handle
+        }
+        val arr = getOrBuildCpuMesh(context != null, slot) { buildCpu() }
         return SculptMeshBuilder.uploadMeshArray(arr)
     }
 
-    // ---- Warhorses ----
-    val horseBody: MeshHandle = uploadCached { buildHorseBody() }
-    val horseCaparison: MeshHandle = uploadCached { buildHorseCaparison() }
-    val horsePeytral: MeshHandle = uploadCached { buildHorsePeytral() }
-    val horseNeckHead: MeshHandle = uploadCached { buildHorseNeckHead() }
-    val horseChamfron: MeshHandle = uploadCached { buildHorseChamfron() }
-    val horseTail: MeshHandle = uploadCached { buildHorseTail() }
-    val horseLegUpper: MeshHandle = uploadCached { buildHorseLegUpper() }
-    val horseLegLower: MeshHandle = uploadCached { buildHorseLegLower() }
-    val horseHindLegUpper: MeshHandle = uploadCached { buildHorseHindLegUpper() }
-    val horseHindLegLower: MeshHandle = uploadCached { buildHorseHindLegLower() }
+    fun uploadNextBatch(maxMeshes: Int = 6, maxBudgetNs: Long = 5_000_000L): Boolean {
+        if (pendingUploads.isEmpty()) return true
+        val deadline = System.nanoTime() + maxBudgetNs
+        var uploadedCount = 0
+        while (pendingUploads.isNotEmpty() && uploadedCount < maxMeshes) {
+            val item = pendingUploads.removeFirst()
+            val arr = getOrBuildCpuMesh(context != null, item.slot, item.buildCpu)
+            val uploaded = SculptMeshBuilder.uploadMeshArray(arr)
+            item.handle.populateFrom(uploaded)
+            uploadedCount++
+            if (uploadedCount >= 1 && System.nanoTime() >= deadline) break
+        }
+        return pendingUploads.isEmpty()
+    }
 
-    // ---- Soldiers & Nobles (3 Armor Tiers + 4 Helmet Types) ----
-    val torsoLevy: MeshHandle = uploadCached { buildSoldierTorso(tier = 0) }
-    val torsoChainmail: MeshHandle = uploadCached { buildSoldierTorso(tier = 1) }
-    val torsoPlate: MeshHandle = uploadCached { buildSoldierTorso(tier = 2) }
+    // ---- Warhorses (legacy fallback slots; skipped in deferred scene pipeline) ----
+    val horseBody: MeshHandle = uploadCached(activeInScenes = false) { buildHorseBody() }
+    val horseCaparison: MeshHandle = uploadCached(activeInScenes = false) { buildHorseCaparison() }
+    val horsePeytral: MeshHandle = uploadCached(activeInScenes = false) { buildHorsePeytral() }
+    val horseNeckHead: MeshHandle = uploadCached(activeInScenes = false) { buildHorseNeckHead() }
+    val horseChamfron: MeshHandle = uploadCached(activeInScenes = false) { buildHorseChamfron() }
+    val horseTail: MeshHandle = uploadCached(activeInScenes = false) { buildHorseTail() }
+    val horseLegUpper: MeshHandle = uploadCached(activeInScenes = false) { buildHorseLegUpper() }
+    val horseLegLower: MeshHandle = uploadCached(activeInScenes = false) { buildHorseLegLower() }
+    val horseHindLegUpper: MeshHandle = uploadCached(activeInScenes = false) { buildHorseHindLegUpper() }
+    val horseHindLegLower: MeshHandle = uploadCached(activeInScenes = false) { buildHorseHindLegLower() }
 
-    val headLevy: MeshHandle = uploadCached { buildHeadHelmet(kind = 0) }
-    val headKettle: MeshHandle = uploadCached { buildHeadHelmet(kind = 1) }
-    val headKnight: MeshHandle = uploadCached { buildHeadHelmet(kind = 2) }
-    val headCrown: MeshHandle = uploadCached { buildHeadHelmet(kind = 3) }
+    // ---- Soldiers & Nobles (legacy fallback slots; skipped in deferred scene pipeline) ----
+    val torsoLevy: MeshHandle = uploadCached(activeInScenes = false) { buildSoldierTorso(tier = 0) }
+    val torsoChainmail: MeshHandle = uploadCached(activeInScenes = false) { buildSoldierTorso(tier = 1) }
+    val torsoPlate: MeshHandle = uploadCached(activeInScenes = false) { buildSoldierTorso(tier = 2) }
 
-    val upperArmLevy: MeshHandle = uploadCached { buildUpperArm(armored = false) }
-    val upperArmPlate: MeshHandle = uploadCached { buildUpperArm(armored = true) }
-    val forearmLevy: MeshHandle = uploadCached { buildForearm(armored = false) }
-    val forearmPlate: MeshHandle = uploadCached { buildForearm(armored = true) }
+    val headLevy: MeshHandle = uploadCached(activeInScenes = false) { buildHeadHelmet(kind = 0) }
+    val headKettle: MeshHandle = uploadCached(activeInScenes = false) { buildHeadHelmet(kind = 1) }
+    val headKnight: MeshHandle = uploadCached(activeInScenes = false) { buildHeadHelmet(kind = 2) }
+    val headCrown: MeshHandle = uploadCached(activeInScenes = false) { buildHeadHelmet(kind = 3) }
 
-    val thighLevy: MeshHandle = uploadCached { buildThigh(armored = false) }
-    val thighPlate: MeshHandle = uploadCached { buildThigh(armored = true) }
-    val shinLevy: MeshHandle = uploadCached { buildShin(armored = false) }
-    val shinPlate: MeshHandle = uploadCached { buildShin(armored = true) }
+    val upperArmLevy: MeshHandle = uploadCached(activeInScenes = false) { buildUpperArm(armored = false) }
+    val upperArmPlate: MeshHandle = uploadCached(activeInScenes = false) { buildUpperArm(armored = true) }
+    val forearmLevy: MeshHandle = uploadCached(activeInScenes = false) { buildForearm(armored = false) }
+    val forearmPlate: MeshHandle = uploadCached(activeInScenes = false) { buildForearm(armored = true) }
 
-    // ---- Weapons & Shields ----
+    val thighLevy: MeshHandle = uploadCached(activeInScenes = false) { buildThigh(armored = false) }
+    val thighPlate: MeshHandle = uploadCached(activeInScenes = false) { buildThigh(armored = true) }
+    val shinLevy: MeshHandle = uploadCached(activeInScenes = false) { buildShin(armored = false) }
+    val shinPlate: MeshHandle = uploadCached(activeInScenes = false) { buildShin(armored = true) }
+
+    // ---- Weapons & Shields (high-detail sculpted forged models) ----
     val weaponSword: MeshHandle = uploadCached { buildSword(twoHanded = false) }
     val weaponGreatsword: MeshHandle = uploadCached { buildSword(twoHanded = true) }
     val weaponAxe: MeshHandle = uploadCached { buildDaneAxe() }
     val weaponSpear: MeshHandle = uploadCached { buildSpear(isLance = false) }
     val weaponLance: MeshHandle = uploadCached { buildSpear(isLance = true) }
     val weaponBow: MeshHandle = uploadCached { buildWarbow() }
+    val weaponScimitar: MeshHandle = uploadCached { buildScimitar() }
     val arrowMesh: MeshHandle = uploadCached { buildArrow() }
 
     val shieldHeater: MeshHandle = uploadCached { buildHeaterShield() }
     val shieldRound: MeshHandle = uploadCached { buildRoundShield() }
     val shieldPavise: MeshHandle = uploadCached { buildPaviseShield() }
+    val shieldKite: MeshHandle = uploadCached { buildKiteShield() }
     val quiverMesh: MeshHandle = uploadCached { buildQuiver() }
 
-    // ---- Flora, Grass, Rocks & Structures ----
+    // ---- Flora, Grass, Rocks & Structures (pure stylized low-poly geometry) ----
     val treeOak: MeshHandle = uploadCached { buildTree(pine = false) }
     val treePine: MeshHandle = uploadCached { buildTree(pine = true) }
     val grassTuft: MeshHandle = uploadCached { buildGrassTuft() }
@@ -85,7 +123,22 @@ class MedievalModelLibrary {
     val campaignMountain: MeshHandle = uploadCached { buildCampaignMountain() }
     val bannerFlag: MeshHandle = uploadCached { buildBannerFlag() }
 
+    // ---- Battlefield, Camp & Town Props ----
+    val propBarrel: MeshHandle = uploadCached { buildCooperedBarrel() }
+    val propCrate: MeshHandle = uploadCached { buildLowPolyCrate() }
+    val propHayBale: MeshHandle = uploadCached { buildBundledHayBale() }
+    val propCampfire: MeshHandle = uploadCached { buildCampfireRing() }
+    val propMarketStall: MeshHandle = uploadCached { buildLowPolyMarketStall() }
+    val propMarketCart: MeshHandle = uploadCached { buildSpokedMarketCart() }
+    val propShrub: MeshHandle = uploadCached { buildShrubCluster() }
+    val propFence: MeshHandle = uploadCached { buildLowPolyFence() }
+    val propTrough: MeshHandle = uploadCached { buildLowPolyStoneTrough() }
+    val propDock: MeshHandle = uploadCached { buildLowPolyWoodenDock() }
+    val propPalisade: MeshHandle = uploadCached { buildLowPolyPalisade() }
+    val propWell: MeshHandle = uploadCached { buildLowPolyVillageWell() }
+
     fun release() {
+        pendingUploads.clear()
         horseBody.release(); horseCaparison.release(); horsePeytral.release()
         horseNeckHead.release(); horseChamfron.release(); horseTail.release()
         horseLegUpper.release(); horseLegLower.release()
@@ -97,25 +150,35 @@ class MedievalModelLibrary {
         thighLevy.release(); thighPlate.release()
         shinLevy.release(); shinPlate.release()
         weaponSword.release(); weaponGreatsword.release(); weaponAxe.release()
-        weaponSpear.release(); weaponLance.release(); weaponBow.release(); arrowMesh.release()
-        shieldHeater.release(); shieldRound.release(); shieldPavise.release(); quiverMesh.release()
+        weaponSpear.release(); weaponLance.release(); weaponBow.release(); weaponScimitar.release(); arrowMesh.release()
+        shieldHeater.release(); shieldRound.release(); shieldPavise.release(); shieldKite.release(); quiverMesh.release()
         treeOak.release(); treePine.release(); grassTuft.release(); rockBoulder.release()
         siegeWallSection.release(); siegeCornerTower.release()
         siegeGateClosed.release(); siegeGateBroken.release()
         siegeTower.release(); batteringRam.release(); longSiegeBanner.release(); smokeQuad.release()
         campaignTown.release(); campaignCastle.release(); campaignVillage.release()
         campaignBridge.release(); campaignMountain.release(); bannerFlag.release()
+        propBarrel.release(); propCrate.release(); propHayBale.release(); propCampfire.release()
+        propMarketStall.release(); propMarketCart.release(); propShrub.release(); propFence.release()
+        propTrough.release(); propDock.release(); propPalisade.release(); propWell.release()
     }
 
     companion object {
-        private const val MESH_SLOT_COUNT = 54
+        private const val MESH_SLOT_COUNT = 68
         private val cpuLock = Any()
 
         @Volatile
         private var cpuCache: Array<FloatArray?>? = null
 
-        private fun getOrBuildCpuMesh(slot: Int, buildCpu: () -> FloatArray): FloatArray {
-            val table = cpuCache ?: synchronized(cpuLock) {
+        @Volatile
+        private var cpuCacheWithContext: Boolean = false
+
+        private fun getOrBuildCpuMesh(hasContext: Boolean, slot: Int, buildCpu: () -> FloatArray): FloatArray {
+            val table = synchronized(cpuLock) {
+                if (hasContext && !cpuCacheWithContext) {
+                    cpuCache = null
+                    cpuCacheWithContext = true
+                }
                 cpuCache ?: arrayOfNulls<FloatArray>(MESH_SLOT_COUNT).also { cpuCache = it }
             }
             table[slot]?.let { return it }
@@ -124,47 +187,26 @@ class MedievalModelLibrary {
             return built
         }
 
-        fun prewarm() {
-            var s = 0
+        fun prewarm(context: Context? = null) {
+            val ctx = context?.applicationContext ?: context
+            val hasCtx = ctx != null
+            var s = 25
             fun put(fn: () -> FloatArray) {
                 val idx = s++
-                getOrBuildCpuMesh(idx, fn)
+                getOrBuildCpuMesh(hasCtx, idx, fn)
             }
-            put { buildHorseBody() }
-            put { buildHorseCaparison() }
-            put { buildHorsePeytral() }
-            put { buildHorseNeckHead() }
-            put { buildHorseChamfron() }
-            put { buildHorseTail() }
-            put { buildHorseLegUpper() }
-            put { buildHorseLegLower() }
-            put { buildHorseHindLegUpper() }
-            put { buildHorseHindLegLower() }
-            put { buildSoldierTorso(0) }
-            put { buildSoldierTorso(1) }
-            put { buildSoldierTorso(2) }
-            put { buildHeadHelmet(0) }
-            put { buildHeadHelmet(1) }
-            put { buildHeadHelmet(2) }
-            put { buildHeadHelmet(3) }
-            put { buildUpperArm(false) }
-            put { buildUpperArm(true) }
-            put { buildForearm(false) }
-            put { buildForearm(true) }
-            put { buildThigh(false) }
-            put { buildThigh(true) }
-            put { buildShin(false) }
-            put { buildShin(true) }
             put { buildSword(false) }
             put { buildSword(true) }
             put { buildDaneAxe() }
             put { buildSpear(false) }
             put { buildSpear(true) }
             put { buildWarbow() }
+            put { buildScimitar() }
             put { buildArrow() }
             put { buildHeaterShield() }
             put { buildRoundShield() }
             put { buildPaviseShield() }
+            put { buildKiteShield() }
             put { buildQuiver() }
             put { buildTree(false) }
             put { buildTree(true) }
@@ -184,6 +226,137 @@ class MedievalModelLibrary {
             put { buildCampaignBridge() }
             put { buildCampaignMountain() }
             put { buildBannerFlag() }
+            put { buildCooperedBarrel() }
+            put { buildLowPolyCrate() }
+            put { buildBundledHayBale() }
+            put { buildCampfireRing() }
+            put { buildLowPolyMarketStall() }
+            put { buildSpokedMarketCart() }
+            put { buildShrubCluster() }
+            put { buildLowPolyFence() }
+            put { buildLowPolyStoneTrough() }
+            put { buildLowPolyWoodenDock() }
+            put { buildLowPolyPalisade() }
+            put { buildLowPolyVillageWell() }
+        }
+
+        private fun buildLowPolyCrate(): FloatArray {
+            val mb = SculptMeshBuilder()
+            mb.setMaterial(0.76f, 0.56f, 0.34f, PbrMaterialBank.MAT_WOOD_LEATHER)
+            mb.addBox(0f, 0.52f, 0f, 0.50f, 0.50f, 0.50f, uvScale = 1.6f)
+            mb.setMaterial(0.56f, 0.40f, 0.24f, PbrMaterialBank.MAT_WOOD_LEATHER)
+            mb.addBox(0f, 0.98f, 0.48f, 0.54f, 0.06f, 0.06f)
+            mb.addBox(0f, 0.98f, -0.48f, 0.54f, 0.06f, 0.06f)
+            mb.addBox(0f, 0.08f, 0.48f, 0.54f, 0.06f, 0.06f)
+            mb.addBox(0f, 0.08f, -0.48f, 0.54f, 0.06f, 0.06f)
+            mb.addBox(0.48f, 0.52f, 0.48f, 0.07f, 0.52f, 0.07f)
+            mb.addBox(-0.48f, 0.52f, 0.48f, 0.07f, 0.52f, 0.07f)
+            mb.addBox(0.48f, 0.52f, -0.48f, 0.07f, 0.52f, 0.07f)
+            mb.addBox(-0.48f, 0.52f, -0.48f, 0.07f, 0.52f, 0.07f)
+            return mb.buildVertexArray()
+        }
+
+        private fun buildLowPolyMarketStall(): FloatArray {
+            val mb = SculptMeshBuilder()
+            mb.setMaterial(0.60f, 0.42f, 0.26f, PbrMaterialBank.MAT_WOOD_LEATHER)
+            // Counter & legs
+            mb.addBox(0f, 0.46f, 0f, 1.35f, 0.46f, 0.56f, uvScale = 1.6f)
+            mb.addBox(-1.28f, 1.25f, -0.48f, 0.08f, 1.25f, 0.08f)
+            mb.addBox(1.28f, 1.25f, -0.48f, 0.08f, 1.25f, 0.08f)
+            mb.addBox(-1.28f, 1.10f, 0.48f, 0.08f, 1.10f, 0.08f)
+            mb.addBox(1.28f, 1.10f, 0.48f, 0.08f, 1.10f, 0.08f)
+            // Striped low-poly awning
+            for (i in 0 until 5) {
+                val sx = -1.16f + i * 0.58f
+                if (i % 2 == 0) mb.setMaterial(0.84f, 0.28f, 0.24f, PbrMaterialBank.MAT_CLOTH)
+                else mb.setMaterial(0.96f, 0.90f, 0.76f, PbrMaterialBank.MAT_CLOTH)
+                mb.addSlantedPlate(sx, 2.30f, 0.02f, 0.29f, 0.08f, 0.72f, rollXRad = 0.22f)
+            }
+            // Wares on counter
+            mb.setMaterial(0.88f, 0.66f, 0.24f, PbrMaterialBank.MAT_OCHRE_WOOL)
+            mb.addBox(-0.62f, 1.06f, 0.05f, 0.28f, 0.16f, 0.22f)
+            mb.setMaterial(0.32f, 0.62f, 0.34f, PbrMaterialBank.MAT_FOREST_WOOL)
+            mb.addBox(0.55f, 1.04f, -0.04f, 0.24f, 0.14f, 0.24f)
+            return mb.buildVertexArray()
+        }
+
+        private fun buildLowPolyFence(): FloatArray {
+            val mb = SculptMeshBuilder()
+            mb.setMaterial(0.64f, 0.46f, 0.28f, PbrMaterialBank.MAT_WOOD_LEATHER)
+            for (px in listOf(-1.2f, 0f, 1.2f)) {
+                mb.addBox(px, 0.52f, 0f, 0.09f, 0.56f, 0.09f, topScaleX = 0.85f, topScaleZ = 0.85f)
+            }
+            mb.addBox(0f, 0.34f, 0f, 1.32f, 0.06f, 0.05f)
+            mb.addBox(0f, 0.76f, 0f, 1.32f, 0.06f, 0.05f)
+            return mb.buildVertexArray()
+        }
+
+        private fun buildLowPolyStoneTrough(): FloatArray {
+            val mb = SculptMeshBuilder()
+            mb.setMaterial(0.76f, 0.74f, 0.70f, PbrMaterialBank.MAT_STONE)
+            mb.addBox(0f, 0.18f, 0f, 0.92f, 0.18f, 0.46f)
+            mb.addBox(0f, 0.44f, 0.38f, 0.92f, 0.18f, 0.08f)
+            mb.addBox(0f, 0.44f, -0.38f, 0.92f, 0.18f, 0.08f)
+            mb.addBox(-0.84f, 0.44f, 0f, 0.08f, 0.18f, 0.38f)
+            mb.addBox(0.84f, 0.44f, 0f, 0.08f, 0.18f, 0.38f)
+            mb.setMaterial(0.24f, 0.66f, 0.78f, PbrMaterialBank.MAT_BLUE_WOOL)
+            mb.addBox(0f, 0.42f, 0f, 0.76f, 0.05f, 0.30f)
+            return mb.buildVertexArray()
+        }
+
+        private fun buildLowPolyWoodenDock(): FloatArray {
+            val mb = SculptMeshBuilder()
+            mb.setMaterial(0.60f, 0.43f, 0.27f, PbrMaterialBank.MAT_WOOD_LEATHER)
+            for (i in 0..5) {
+                mb.addBox(-1.5f + i * 0.6f, 0.45f, 0f, 0.26f, 0.07f, 0.95f)
+            }
+            for (px in listOf(-1.6f, 0f, 1.6f)) {
+                mb.addBox(px, 0.05f, -0.82f, 0.11f, 0.72f, 0.11f)
+                mb.addBox(px, 0.05f, 0.82f, 0.11f, 0.72f, 0.11f)
+            }
+            return mb.buildVertexArray()
+        }
+
+        private fun buildLowPolyPalisade(): FloatArray {
+            val mb = SculptMeshBuilder()
+            mb.setMaterial(0.58f, 0.40f, 0.24f, PbrMaterialBank.MAT_WOOD_LEATHER)
+            for (i in -4..4) {
+                val h = 1.15f + (abs(i) % 2) * 0.16f
+                mb.addSmoothLoft(
+                    cx = i * 0.34f, cy = 0f, cz = (i % 2) * 0.04f,
+                    rings = listOf(LoftRing(0f, 0.17f, 0.17f), LoftRing(h, 0.14f, 0.14f), LoftRing(h + 0.42f, 0.02f, 0.02f)),
+                    sides = 6
+                )
+            }
+            mb.addBox(0f, 0.62f, -0.14f, 1.55f, 0.08f, 0.08f)
+            mb.addBox(0f, 1.02f, -0.14f, 1.55f, 0.08f, 0.08f)
+            return mb.buildVertexArray()
+        }
+
+        private fun buildLowPolyVillageWell(): FloatArray {
+            val mb = SculptMeshBuilder()
+            mb.setMaterial(0.78f, 0.75f, 0.68f, PbrMaterialBank.MAT_STONE)
+            mb.addSmoothLoft(
+                cx = 0f, cy = 0f, cz = 0f,
+                rings = listOf(LoftRing(0f, 0.82f, 0.82f), LoftRing(0.86f, 0.78f, 0.78f), LoftRing(0.94f, 0.86f, 0.86f)),
+                sides = 8
+            )
+            mb.setMaterial(0.20f, 0.56f, 0.70f, PbrMaterialBank.MAT_BLUE_WOOL)
+            mb.addSmoothLoft(
+                cx = 0f, cy = 0.62f, cz = 0f,
+                rings = listOf(LoftRing(0f, 0.64f, 0.64f), LoftRing(0.06f, 0.64f, 0.64f)),
+                sides = 8
+            )
+            mb.setMaterial(0.56f, 0.38f, 0.22f, PbrMaterialBank.MAT_WOOD_LEATHER)
+            mb.addBox(-0.68f, 1.48f, 0f, 0.08f, 0.72f, 0.08f)
+            mb.addBox(0.68f, 1.48f, 0f, 0.08f, 0.72f, 0.08f)
+            mb.setMaterial(0.88f, 0.44f, 0.30f, PbrMaterialBank.MAT_ROOF_SHINGLE)
+            mb.addSmoothLoft(
+                cx = 0f, cy = 2.08f, cz = 0f,
+                rings = listOf(LoftRing(0f, 1.05f, 0.82f), LoftRing(0.78f, 0.06f, 0.06f)),
+                sides = 4
+            )
+            return mb.buildVertexArray()
         }
 
     // =========================================================================
@@ -1826,77 +1999,162 @@ class MedievalModelLibrary {
         val mb = SculptMeshBuilder()
         val gripLen = if (twoHanded) 0.30f else 0.16f
         val bladeLen = if (twoHanded) 1.24f else 0.88f
-        val crossW = if (twoHanded) 0.17f else 0.12f
+        val crossW = if (twoHanded) 0.175f else 0.125f
 
-        mb.setMaterial(0.26f, 0.16f, 0.09f, PbrMaterialBank.MAT_LEATHER)
+        // Corded dark leather grip with slight palm swell & brass spacer rings
+        mb.setMaterial(0.24f, 0.14f, 0.08f, PbrMaterialBank.MAT_LEATHER)
         mb.addSmoothLoft(
             cx = 0f, cy = 0f, cz = 0f,
             rings = listOf(
-                LoftRing(-gripLen * 0.5f, 0.017f, 0.014f),
-                LoftRing(0f, 0.019f, 0.016f),
-                LoftRing(gripLen * 0.5f, 0.018f, 0.015f)
+                LoftRing(-gripLen * 0.5f, 0.017f, 0.013f),
+                LoftRing(-gripLen * 0.18f, 0.020f, 0.016f),
+                LoftRing(0f, 0.021f, 0.017f),
+                LoftRing(gripLen * 0.18f, 0.020f, 0.016f),
+                LoftRing(gripLen * 0.5f, 0.018f, 0.014f)
             ),
-            sides = 10
+            sides = 12
         )
-        mb.setMaterial(0.84f, 0.68f, 0.32f, PbrMaterialBank.MAT_STEEL)
-        mb.addEllipsoid(0f, -gripLen * 0.5f - 0.024f, 0f, 0.032f, 0.028f, 0.024f, stacks = 5, slices = 10)
+        // Burnished brass wheel pommel + peen cap + grip riser collar
+        mb.setMaterial(0.86f, 0.68f, 0.30f, PbrMaterialBank.MAT_GOLD)
+        mb.addEllipsoid(0f, -gripLen * 0.5f - 0.025f, 0f, 0.034f, 0.030f, 0.022f, stacks = 6, slices = 12)
+        mb.addEllipsoid(0f, -gripLen * 0.5f - 0.056f, 0f, 0.012f, 0.009f, 0.012f, stacks = 4, slices = 8)
+        mb.addSmoothLoft(
+            cx = 0f, cy = 0f, cz = 0f,
+            rings = listOf(
+                LoftRing(-0.012f, 0.022f, 0.018f),
+                LoftRing( 0.012f, 0.022f, 0.018f)
+            ),
+            sides = 12
+        )
+        // Sculpted forged crossguard with flared quillon finials & central rain-guard collar
+        mb.setMaterial(0.56f, 0.59f, 0.64f, PbrMaterialBank.MAT_DARK_IRON)
         mb.addSmoothLoft(
             cx = 0f, cy = gripLen * 0.5f + 0.012f, cz = 0f,
             rings = listOf(
-                LoftRing(-crossW, 0.010f, 0.010f, offsetY = 0.020f),
-                LoftRing(-crossW * 0.45f, 0.014f, 0.015f, offsetY = 0.004f),
-                LoftRing(0f, 0.018f, 0.022f, offsetY = -0.003f),
-                LoftRing(crossW * 0.45f, 0.014f, 0.015f, offsetY = 0.004f),
-                LoftRing(crossW, 0.010f, 0.010f, offsetY = 0.020f)
+                LoftRing(-crossW, 0.013f, 0.013f, offsetY = 0.022f),
+                LoftRing(-crossW * 0.5f, 0.014f, 0.015f, offsetY = 0.005f),
+                LoftRing(0f, 0.020f, 0.024f, offsetY = -0.004f),
+                LoftRing(crossW * 0.5f, 0.014f, 0.015f, offsetY = 0.005f),
+                LoftRing(crossW, 0.013f, 0.013f, offsetY = 0.022f)
+            ),
+            sides = 12, axisAlongX = true
+        )
+        mb.setMaterial(0.84f, 0.66f, 0.28f, PbrMaterialBank.MAT_GOLD)
+        mb.addEllipsoid(-crossW, gripLen * 0.5f + 0.034f, 0f, 0.016f, 0.016f, 0.016f, stacks = 4, slices = 8)
+        mb.addEllipsoid( crossW, gripLen * 0.5f + 0.034f, 0f, 0.016f, 0.016f, 0.016f, stacks = 4, slices = 8)
+        // Tapered diamond-section forged steel blade with dark central ricasso collar
+        mb.setMaterial(0.84f, 0.87f, 0.91f, PbrMaterialBank.MAT_STEEL)
+        mb.addDiamondBlade(
+            cx = 0f, baseY = gripLen * 0.5f + 0.015f, cz = 0f,
+            baseWidth = if (twoHanded) 0.058f else 0.046f,
+            tipWidth = 0.016f,
+            thickness = 0.015f,
+            length = bladeLen,
+            tipPointLength = 0.17f
+        )
+        if (twoHanded) {
+            // Subtle side-parrying lugs on greatsword ricasso
+            mb.setMaterial(0.52f, 0.55f, 0.60f, PbrMaterialBank.MAT_DARK_IRON)
+            mb.addSmoothLoft(
+                cx = 0f, cy = gripLen * 0.5f + 0.18f, cz = 0f,
+                rings = listOf(
+                    LoftRing(-0.075f, 0.008f, 0.008f, offsetY = 0.02f),
+                    LoftRing(0f, 0.016f, 0.019f),
+                    LoftRing(0.075f, 0.008f, 0.008f, offsetY = 0.02f)
+                ),
+                sides = 8, axisAlongX = true
+            )
+        }
+        return mb.buildVertexArray()
+    }
+
+    private fun buildScimitar(): FloatArray {
+        val mb = SculptMeshBuilder()
+        // Curved eastern/desert sabre grip with brass bolster & hooked pommel
+        mb.setMaterial(0.24f, 0.14f, 0.08f, PbrMaterialBank.MAT_LEATHER)
+        mb.addLoftAlongSpine(
+            rings = listOf(
+                SpineRing(-0.025f, -0.095f, 0f, 0.016f, 0.013f),
+                SpineRing(-0.005f, -0.020f, 0f, 0.018f, 0.015f),
+                SpineRing( 0.000f,  0.075f, 0f, 0.017f, 0.014f)
+            ),
+            sides = 10
+        )
+        mb.setMaterial(0.88f, 0.70f, 0.30f, PbrMaterialBank.MAT_GOLD)
+        mb.addEllipsoid(-0.036f, -0.105f, 0f, 0.022f, 0.020f, 0.016f, stacks = 5, slices = 10)
+        mb.addSmoothLoft(
+            cx = 0f, cy = 0.082f, cz = 0f,
+            rings = listOf(
+                LoftRing(-0.085f, 0.010f, 0.010f, offsetY = -0.010f),
+                LoftRing(0f, 0.017f, 0.020f),
+                LoftRing( 0.085f, 0.010f, 0.010f, offsetY = 0.018f)
             ),
             sides = 10, axisAlongX = true
         )
-        mb.setMaterial(0.88f, 0.91f, 0.95f, PbrMaterialBank.MAT_STEEL)
-        mb.addDiamondBlade(
-            cx = 0f, baseY = gripLen * 0.5f + 0.015f, cz = 0f,
-            baseWidth = if (twoHanded) 0.056f else 0.044f,
-            tipWidth = 0.018f,
-            thickness = 0.014f,
-            length = bladeLen,
-            tipPointLength = 0.16f
+        // Sweeping curved single-edged Damascus steel blade
+        mb.setMaterial(0.82f, 0.85f, 0.90f, PbrMaterialBank.MAT_STEEL)
+        mb.addLoftAlongSpine(
+            rings = listOf(
+                SpineRing(0.002f, 0.09f, 0f, 0.024f, 0.006f, aoShade = 0.92f),
+                SpineRing(0.028f, 0.32f, 0f, 0.030f, 0.006f, aoShade = 0.98f),
+                SpineRing(0.082f, 0.56f, 0f, 0.034f, 0.005f, aoShade = 1.00f),
+                SpineRing(0.168f, 0.76f, 0f, 0.026f, 0.004f, aoShade = 1.00f),
+                SpineRing(0.268f, 0.90f, 0f, 0.006f, 0.002f, aoShade = 1.00f)
+            ),
+            sides = 8
         )
         return mb.buildVertexArray()
     }
 
     private fun buildDaneAxe(): FloatArray {
         val mb = SculptMeshBuilder()
-        mb.setMaterial(0.42f, 0.27f, 0.15f, PbrMaterialBank.MAT_WOOD_LEATHER)
+        // Tapered ash haft
+        mb.setMaterial(0.36f, 0.22f, 0.12f, PbrMaterialBank.MAT_WOOD_LEATHER)
         mb.addSmoothLoft(
             cx = 0f, cy = 0f, cz = 0f,
             rings = listOf(
-                LoftRing(-0.20f, 0.020f, 0.018f),
-                LoftRing( 0.64f, 0.020f, 0.018f),
-                LoftRing( 1.18f, 0.023f, 0.021f)
+                LoftRing(-0.22f, 0.020f, 0.017f),
+                LoftRing( 0.64f, 0.021f, 0.018f),
+                LoftRing( 1.20f, 0.023f, 0.020f)
             ),
-            sides = 10
+            sides = 12
         )
-        mb.setMaterial(0.26f, 0.15f, 0.09f, PbrMaterialBank.MAT_LEATHER)
+        // Dark leather wrap + brass grip ferrules + iron butt cap
+        mb.setMaterial(0.22f, 0.13f, 0.08f, PbrMaterialBank.MAT_LEATHER)
         mb.addSmoothLoft(
             cx = 0f, cy = 0f, cz = 0f,
             rings = listOf(
-                LoftRing(-0.10f, 0.023f, 0.021f),
-                LoftRing( 0.18f, 0.023f, 0.021f)
+                LoftRing(-0.10f, 0.023f, 0.020f),
+                LoftRing( 0.18f, 0.023f, 0.020f)
             ),
-            sides = 10
+            sides = 12
         )
-        mb.setMaterial(0.84f, 0.87f, 0.91f, PbrMaterialBank.MAT_STEEL)
+        mb.setMaterial(0.84f, 0.66f, 0.28f, PbrMaterialBank.MAT_GOLD)
+        mb.addSmoothLoft(
+            cx = 0f, cy = 0f, cz = 0f,
+            rings = listOf(LoftRing(-0.115f, 0.025f, 0.022f), LoftRing(-0.095f, 0.025f, 0.022f)),
+            sides = 12
+        )
+        mb.addSmoothLoft(
+            cx = 0f, cy = 0f, cz = 0f,
+            rings = listOf(LoftRing(0.175f, 0.025f, 0.022f), LoftRing(0.195f, 0.025f, 0.022f)),
+            sides = 12
+        )
+        // Dark iron socket collar + langets down the shaft
+        mb.setMaterial(0.46f, 0.49f, 0.54f, PbrMaterialBank.MAT_DARK_IRON)
         mb.addSmoothLoft(
             cx = 0f, cy = 1.06f, cz = 0f,
             rings = listOf(
-                LoftRing(-0.06f, 0.032f, 0.030f),
-                LoftRing( 0.06f, 0.032f, 0.030f)
+                LoftRing(-0.09f, 0.029f, 0.027f),
+                LoftRing( 0.07f, 0.033f, 0.031f)
             ),
-            sides = 10
+            sides = 12
         )
+        mb.setMaterial(0.80f, 0.84f, 0.89f, PbrMaterialBank.MAT_STEEL)
         mb.addCurvedShell(
             cx = 0.03f, cy = 1.04f, cz = 0f,
-            radius = 0.19f, arcRad = 1.4f, centerAngleRad = 0f,
-            height = 0.23f, thickness = 0.018f, topScale = 1.08f, bottomScale = 1.15f, segments = 10
+            radius = 0.195f, arcRad = 1.45f, centerAngleRad = 0f,
+            height = 0.24f, thickness = 0.017f, topScale = 1.08f, bottomScale = 1.18f, segments = 12
         )
         return mb.buildVertexArray()
     }
@@ -1905,7 +2163,7 @@ class MedievalModelLibrary {
         val mb = SculptMeshBuilder()
         val shaftTop = if (isLance) 2.45f else 1.82f
         val shaftBot = if (isLance) -0.90f else -0.55f
-        mb.setMaterial(0.44f, 0.29f, 0.16f, PbrMaterialBank.MAT_WOOD_LEATHER)
+        mb.setMaterial(0.38f, 0.24f, 0.13f, PbrMaterialBank.MAT_WOOD_LEATHER)
         mb.addSmoothLoft(
             cx = 0f, cy = 0f, cz = 0f,
             rings = listOf(
@@ -1913,35 +2171,68 @@ class MedievalModelLibrary {
                 LoftRing(0.0f, 0.022f, 0.022f),
                 LoftRing(shaftTop, 0.017f, 0.017f)
             ),
-            sides = 10
+            sides = 12
         )
-        mb.setMaterial(0.26f, 0.15f, 0.09f, PbrMaterialBank.MAT_LEATHER)
+        mb.setMaterial(0.22f, 0.13f, 0.08f, PbrMaterialBank.MAT_LEATHER)
         mb.addSmoothLoft(
             cx = 0f, cy = 0f, cz = 0f,
             rings = listOf(
-                LoftRing(-0.14f, 0.024f, 0.024f),
-                LoftRing( 0.14f, 0.024f, 0.024f)
+                LoftRing(-0.14f, 0.025f, 0.025f),
+                LoftRing( 0.14f, 0.025f, 0.025f)
+            ),
+            sides = 12
+        )
+        // Iron butt-spike (sauroter) at lower shaft
+        mb.setMaterial(0.46f, 0.49f, 0.54f, PbrMaterialBank.MAT_DARK_IRON)
+        mb.addSmoothLoft(
+            cx = 0f, cy = 0f, cz = 0f,
+            rings = listOf(
+                LoftRing(shaftBot - 0.10f, 0.004f, 0.004f),
+                LoftRing(shaftBot + 0.02f, 0.022f, 0.022f)
             ),
             sides = 10
         )
-        mb.setMaterial(0.86f, 0.89f, 0.93f, PbrMaterialBank.MAT_STEEL)
+        // Forged iron socket + brass retainer band under spearhead
+        mb.addSmoothLoft(
+            cx = 0f, cy = shaftTop - 0.09f, cz = 0f,
+            rings = listOf(
+                LoftRing(0f, 0.021f, 0.021f),
+                LoftRing(0.11f, 0.025f, 0.025f)
+            ),
+            sides = 12
+        )
+        mb.setMaterial(0.84f, 0.66f, 0.28f, PbrMaterialBank.MAT_GOLD)
+        mb.addSmoothLoft(
+            cx = 0f, cy = shaftTop - 0.10f, cz = 0f,
+            rings = listOf(LoftRing(-0.01f, 0.024f, 0.024f), LoftRing(0.01f, 0.024f, 0.024f)),
+            sides = 12
+        )
+        mb.setMaterial(0.82f, 0.86f, 0.90f, PbrMaterialBank.MAT_STEEL)
         if (isLance) {
+            // Vamplate steel hand guard cone
             mb.addSmoothLoft(
                 cx = 0f, cy = 0.15f, cz = 0f,
                 rings = listOf(
-                    LoftRing(-0.035f, 0.095f, 0.095f),
-                    LoftRing( 0.065f, 0.030f, 0.030f)
+                    LoftRing(-0.035f, 0.102f, 0.102f),
+                    LoftRing( 0.068f, 0.030f, 0.030f)
                 ),
-                sides = 16
+                sides = 18
             )
+            mb.setMaterial(0.84f, 0.66f, 0.28f, PbrMaterialBank.MAT_GOLD)
+            mb.addSmoothLoft(
+                cx = 0f, cy = 0.115f, cz = 0f,
+                rings = listOf(LoftRing(-0.008f, 0.105f, 0.105f), LoftRing(0.008f, 0.105f, 0.105f)),
+                sides = 18
+            )
+            mb.setMaterial(0.82f, 0.86f, 0.90f, PbrMaterialBank.MAT_STEEL)
         }
         mb.addDiamondBlade(
             cx = 0f, baseY = shaftTop, cz = 0f,
             baseWidth = if (isLance) 0.065f else 0.054f,
-            tipWidth = 0.018f,
+            tipWidth = 0.016f,
             thickness = 0.018f,
-            length = if (isLance) 0.36f else 0.28f,
-            tipPointLength = 0.20f
+            length = if (isLance) 0.38f else 0.29f,
+            tipPointLength = 0.21f
         )
         return mb.buildVertexArray()
     }
@@ -1992,87 +2283,132 @@ class MedievalModelLibrary {
 
     private fun buildArrow(): FloatArray {
         val mb = SculptMeshBuilder()
-        mb.setMaterial(0.54f, 0.38f, 0.20f, PbrMaterialBank.MAT_WOOD_LEATHER)
+        mb.setMaterial(0.68f, 0.48f, 0.24f, PbrMaterialBank.MAT_WOOD_LEATHER)
         mb.addSmoothLoft(
             cx = 0f, cy = 0f, cz = 0f,
             rings = listOf(
-                LoftRing(-0.38f, 0.009f, 0.009f),
-                LoftRing( 0.34f, 0.009f, 0.009f)
+                LoftRing(-0.52f, 0.022f, 0.022f),
+                LoftRing( 0.42f, 0.020f, 0.020f)
             ),
             sides = 6, axisAlongX = true
         )
-        mb.setMaterial(0.88f, 0.91f, 0.95f, PbrMaterialBank.MAT_STEEL)
+        mb.setMaterial(0.95f, 0.97f, 1.00f, PbrMaterialBank.MAT_STEEL)
         mb.addSmoothLoft(
             cx = 0f, cy = 0f, cz = 0f,
             rings = listOf(
-                LoftRing(0.34f, 0.020f, 0.015f),
-                LoftRing(0.44f, 0.003f, 0.003f)
+                LoftRing(0.40f, 0.048f, 0.032f),
+                LoftRing(0.58f, 0.004f, 0.004f)
             ),
             sides = 6, axisAlongX = true
         )
-        mb.setMaterial(0.90f, 0.88f, 0.82f, PbrMaterialBank.MAT_CLOTH)
-        mb.addAlphaCard(cx = -0.30f, cy = 0f, cz = 0f, width = 0.14f, height = 0.052f, yawRad = 0f)
-        mb.addAlphaCard(cx = -0.30f, cy = 0f, cz = 0f, width = 0.14f, height = 0.052f, yawRad = PI.toFloat() * 0.5f)
+        mb.setMaterial(0.98f, 0.95f, 0.86f, PbrMaterialBank.MAT_CLOTH)
+        mb.addAlphaCard(cx = -0.38f, cy = 0f, cz = 0f, width = 0.24f, height = 0.135f, yawRad = 0f)
+        mb.addAlphaCard(cx = -0.38f, cy = 0f, cz = 0f, width = 0.24f, height = 0.135f, yawRad = PI.toFloat() * 0.5f)
         return mb.buildVertexArray()
     }
 
     private fun buildHeaterShield(): FloatArray {
         val mb = SculptMeshBuilder()
-        mb.setMaterial(0.90f, 0.88f, 0.84f, PbrMaterialBank.MAT_CLOTH)
+        mb.setMaterial(0.88f, 0.85f, 0.80f, PbrMaterialBank.MAT_CLOTH)
         mb.addCurvedShell(
             cx = -0.05f, cy = 0.02f, cz = 0f,
-            radius = 0.22f, arcRad = 1.60f, centerAngleRad = 0f,
-            height = 0.58f, thickness = 0.028f, topScale = 1.06f, bottomScale = 0.42f, segments = 14
+            radius = 0.22f, arcRad = 1.62f, centerAngleRad = 0f,
+            height = 0.58f, thickness = 0.028f, topScale = 1.06f, bottomScale = 0.40f, segments = 16
         )
-        mb.setMaterial(0.68f, 0.71f, 0.76f, PbrMaterialBank.MAT_STEEL)
+        // Forged iron rim + brass top edge binding & central boss medallion
+        mb.setMaterial(0.46f, 0.49f, 0.54f, PbrMaterialBank.MAT_DARK_IRON)
         mb.addCurvedShell(
-            cx = -0.05f, cy = 0.29f, cz = 0f,
-            radius = 0.232f, arcRad = 1.64f, centerAngleRad = 0f,
-            height = 0.042f, thickness = 0.036f, topScale = 1.02f, bottomScale = 1.00f, segments = 14
+            cx = -0.05f, cy = 0.30f, cz = 0f,
+            radius = 0.233f, arcRad = 1.66f, centerAngleRad = 0f,
+            height = 0.040f, thickness = 0.036f, topScale = 1.02f, bottomScale = 1.00f, segments = 16
         )
-        mb.addEllipsoid(0.18f, 0.05f, 0f, 0.036f, 0.075f, 0.075f, stacks = 5, slices = 10)
-        // Rear leather arm straps
-        mb.setMaterial(0.28f, 0.17f, 0.10f, PbrMaterialBank.MAT_LEATHER)
-        mb.addSlantedPlate(0.11f, 0.08f, 0f, 0.012f, 0.11f, 0.020f)
+        mb.setMaterial(0.86f, 0.68f, 0.30f, PbrMaterialBank.MAT_GOLD)
+        mb.addMedallion(0.175f, 0.06f, 0f, 1f, 0f, 0f, radius = 0.072f, depth = 0.028f, sides = 14)
+        mb.setMaterial(0.80f, 0.83f, 0.88f, PbrMaterialBank.MAT_STEEL)
+        mb.addEllipsoid(0.19f, 0.06f, 0f, 0.030f, 0.048f, 0.048f, stacks = 5, slices = 10)
+        // Rear leather arm straps & grip pad
+        mb.setMaterial(0.24f, 0.14f, 0.08f, PbrMaterialBank.MAT_LEATHER)
+        mb.addSlantedPlate(0.11f, 0.08f, 0f, 0.012f, 0.12f, 0.020f)
+        return mb.buildVertexArray()
+    }
+
+    private fun buildKiteShield(): FloatArray {
+        val mb = SculptMeshBuilder()
+        // Tall Norman/Byzantine almond-shaped kite shield with iron boss & brass cross brace
+        mb.setMaterial(0.88f, 0.85f, 0.80f, PbrMaterialBank.MAT_CLOTH)
+        mb.addCurvedShell(
+            cx = -0.06f, cy = -0.04f, cz = 0f,
+            radius = 0.23f, arcRad = 1.56f, centerAngleRad = 0f,
+            height = 0.90f, thickness = 0.030f, topScale = 1.04f, bottomScale = 0.26f, segments = 16
+        )
+        mb.setMaterial(0.46f, 0.49f, 0.54f, PbrMaterialBank.MAT_DARK_IRON)
+        mb.addCurvedShell(
+            cx = -0.06f, cy = 0.39f, cz = 0f,
+            radius = 0.240f, arcRad = 1.60f, centerAngleRad = 0f,
+            height = 0.040f, thickness = 0.036f, topScale = 1.02f, bottomScale = 1.00f, segments = 16
+        )
+        mb.setMaterial(0.86f, 0.68f, 0.30f, PbrMaterialBank.MAT_GOLD)
+        mb.addMedallion(0.175f, 0.12f, 0f, 1f, 0f, 0f, radius = 0.084f, depth = 0.030f, sides = 14)
+        mb.setMaterial(0.24f, 0.14f, 0.08f, PbrMaterialBank.MAT_LEATHER)
+        mb.addSlantedPlate(0.12f, 0.06f, 0f, 0.012f, 0.14f, 0.022f)
         return mb.buildVertexArray()
     }
 
     private fun buildRoundShield(): FloatArray {
         val mb = SculptMeshBuilder()
-        mb.setMaterial(0.88f, 0.86f, 0.82f, PbrMaterialBank.MAT_CLOTH)
+        mb.setMaterial(0.86f, 0.83f, 0.78f, PbrMaterialBank.MAT_CLOTH)
         mb.addSmoothLoft(
             cx = 0f, cy = 0f, cz = 0f,
             rings = listOf(
-                LoftRing(-0.016f, 0.31f, 0.31f),
-                LoftRing( 0.016f, 0.31f, 0.31f)
+                LoftRing(-0.017f, 0.32f, 0.32f),
+                LoftRing( 0.017f, 0.32f, 0.32f)
             ),
-            sides = 20, axisAlongX = true
+            sides = 24, axisAlongX = true
         )
-        mb.setMaterial(0.58f, 0.61f, 0.66f, PbrMaterialBank.MAT_STEEL)
+        // Heavy riveted iron rim band
+        mb.setMaterial(0.46f, 0.49f, 0.54f, PbrMaterialBank.MAT_DARK_IRON)
         mb.addSmoothLoft(
             cx = 0f, cy = 0f, cz = 0f,
             rings = listOf(
-                LoftRing(-0.021f, 0.330f, 0.330f),
-                LoftRing( 0.021f, 0.330f, 0.330f)
+                LoftRing(-0.023f, 0.340f, 0.340f),
+                LoftRing( 0.023f, 0.340f, 0.340f)
             ),
-            sides = 20, capBottom = false, capTop = false, axisAlongX = true
+            sides = 24, capBottom = false, capTop = false, axisAlongX = true
         )
-        mb.setMaterial(0.82f, 0.85f, 0.89f, PbrMaterialBank.MAT_STEEL)
-        mb.addEllipsoid(0.026f, 0f, 0f, 0.055f, 0.082f, 0.082f, stacks = 6, slices = 12)
-        mb.setMaterial(0.28f, 0.17f, 0.10f, PbrMaterialBank.MAT_LEATHER)
-        mb.addSlantedPlate(-0.026f, 0f, 0f, 0.014f, 0.12f, 0.022f)
+        // Flanged brass umbo collar + domed forged steel shield boss
+        mb.setMaterial(0.86f, 0.68f, 0.30f, PbrMaterialBank.MAT_GOLD)
+        mb.addMedallion(0.018f, 0f, 0f, 1f, 0f, 0f, radius = 0.106f, depth = 0.014f, sides = 16)
+        mb.setMaterial(0.78f, 0.81f, 0.86f, PbrMaterialBank.MAT_STEEL)
+        mb.addEllipsoid(0.028f, 0f, 0f, 0.056f, 0.078f, 0.078f, stacks = 6, slices = 14)
+        // Rear center oak grip bar + leather wrap
+        mb.setMaterial(0.26f, 0.16f, 0.09f, PbrMaterialBank.MAT_LEATHER)
+        mb.addSlantedPlate(-0.028f, 0f, 0f, 0.014f, 0.16f, 0.024f)
         return mb.buildVertexArray()
     }
 
     private fun buildPaviseShield(): FloatArray {
         val mb = SculptMeshBuilder()
-        mb.setMaterial(0.88f, 0.86f, 0.82f, PbrMaterialBank.MAT_CLOTH)
+        mb.setMaterial(0.86f, 0.83f, 0.78f, PbrMaterialBank.MAT_CLOTH)
         mb.addCurvedShell(
             cx = -0.08f, cy = 0.04f, cz = 0f,
-            radius = 0.26f, arcRad = 1.55f, centerAngleRad = 0f,
-            height = 0.86f, thickness = 0.036f, topScale = 0.98f, bottomScale = 0.94f, segments = 12
+            radius = 0.26f, arcRad = 1.56f, centerAngleRad = 0f,
+            height = 0.88f, thickness = 0.036f, topScale = 0.98f, bottomScale = 0.94f, segments = 14
         )
-        mb.setMaterial(0.28f, 0.17f, 0.10f, PbrMaterialBank.MAT_LEATHER)
+        // Forged iron top/bottom edging + central vertical ridge
+        mb.setMaterial(0.46f, 0.49f, 0.54f, PbrMaterialBank.MAT_DARK_IRON)
+        mb.addCurvedShell(
+            cx = -0.08f, cy = 0.46f, cz = 0f,
+            radius = 0.270f, arcRad = 1.60f, centerAngleRad = 0f,
+            height = 0.040f, thickness = 0.042f, topScale = 1.00f, bottomScale = 1.00f, segments = 14
+        )
+        mb.addCurvedShell(
+            cx = -0.08f, cy = -0.38f, cz = 0f,
+            radius = 0.270f, arcRad = 1.60f, centerAngleRad = 0f,
+            height = 0.040f, thickness = 0.042f, topScale = 1.00f, bottomScale = 1.00f, segments = 14
+        )
+        mb.setMaterial(0.86f, 0.68f, 0.30f, PbrMaterialBank.MAT_GOLD)
+        mb.addMedallion(0.185f, 0.08f, 0f, 1f, 0f, 0f, radius = 0.072f, depth = 0.022f, sides = 12)
+        mb.setMaterial(0.24f, 0.14f, 0.08f, PbrMaterialBank.MAT_LEATHER)
         mb.addSlantedPlate(0.14f, 0.06f, 0f, 0.012f, 0.14f, 0.024f)
         return mb.buildVertexArray()
     }
@@ -2123,108 +2459,98 @@ class MedievalModelLibrary {
     // =========================================================================
     private fun buildTree(pine: Boolean): FloatArray {
         val mb = SculptMeshBuilder()
-        mb.setMaterial(0.35f, 0.24f, 0.14f, PbrMaterialBank.MAT_WOOD_LEATHER)
+        mb.setMaterial(0.42f, 0.28f, 0.17f, PbrMaterialBank.MAT_WOOD_LEATHER)
         if (pine) {
-            // Flared fluted root buttresses + tall tapered conifer trunk
-            mb.addSculptedLoft(
+            // Flared faceted trunk + grounding root buttresses
+            mb.addSmoothLoft(
                 cx = 0f, cy = 0f, cz = 0f,
                 rings = listOf(
-                    SculptedRing(-0.08f, 0.56f, 0.56f, aoShade = 0.72f),
-                    SculptedRing( 0.55f, 0.36f, 0.36f, aoShade = 0.86f),
-                    SculptedRing( 1.90f, 0.25f, 0.25f, aoShade = 0.94f),
-                    SculptedRing( 4.60f, 0.16f, 0.16f, aoShade = 0.98f),
-                    SculptedRing( 7.20f, 0.08f, 0.08f, aoShade = 0.96f),
-                    SculptedRing( 8.60f, 0.02f, 0.02f, aoShade = 0.92f)
+                    LoftRing(-0.12f, 0.64f, 0.64f),
+                    LoftRing(0.55f, 0.34f, 0.34f),
+                    LoftRing(1.60f, 0.24f, 0.24f),
+                    LoftRing(4.20f, 0.16f, 0.16f)
                 ),
-                sides = 12, uvTileU = 2f, uvTileV = 4f,
-                radialOffsetFn = { i, theta ->
-                    if (i == 0) 0.14f * max(0f, cos(theta * 5f))
-                    else if (i == 1) 0.05f * cos(theta * 5f)
-                    else 0.012f * sin(theta * 3f + i)
-                }
+                sides = 6
             )
-            // 7 staggered evergreen bough tiers with woody limbs & angled needle-spray cards
-            for (tier in 0..6) {
-                val yBase = 2.0f + tier * 0.94f
-                val span = 4.9f - tier * 0.56f
-                val h = 2.65f - tier * 0.18f
-                val rotOffset = tier * 0.68f
-                val boughLen = span * 0.36f
-                mb.setMaterial(0.32f, 0.21f, 0.12f, PbrMaterialBank.MAT_WOOD_LEATHER)
-                for (b in 0..2) {
-                    val ang = rotOffset + b * (2f * PI.toFloat() / 3f)
-                    val bx = cos(ang) * boughLen
-                    val bz = sin(ang) * boughLen
-                    mb.addLoftAlongSpine(
-                        rings = listOf(
-                            SpineRing(0f, yBase + 0.18f, 0f, 0.06f, 0.06f, aoShade = 0.78f),
-                            SpineRing(bx * 0.55f, yBase - 0.06f, bz * 0.55f, 0.04f, 0.04f, aoShade = 0.88f),
-                            SpineRing(bx, yBase - 0.24f, bz, 0.018f, 0.018f, aoShade = 0.94f)
-                        ),
-                        sides = 6
-                    )
-                }
-                mb.setMaterial(0.84f, 0.90f, 0.78f, PbrMaterialBank.MAT_PINE_FOLIAGE)
-                for (c in 0..3) {
-                    val cardYaw = rotOffset + c * (PI.toFloat() * 0.25f)
-                    mb.addAlphaCard(0f, yBase, 0f, span, h, cardYaw, tiltRad = 0.26f + (c % 2) * 0.08f)
-                }
-            }
-            // Top conifer spire tip
-            mb.addAlphaCard(0f, 8.3f, 0f, 1.5f, 1.8f, 0.2f, tiltRad = 0.12f)
-            mb.addAlphaCard(0f, 8.3f, 0f, 1.5f, 1.8f, 1.77f, tiltRad = -0.12f)
-        } else {
-            // Gnarled oak trunk with root buttresses
-            mb.addSculptedLoft(
-                cx = 0f, cy = 0f, cz = 0f,
-                rings = listOf(
-                    SculptedRing(-0.08f, 0.68f, 0.68f, aoShade = 0.70f),
-                    SculptedRing( 0.65f, 0.40f, 0.40f, aoShade = 0.86f),
-                    SculptedRing( 1.90f, 0.30f, 0.30f, offsetY = 0.06f, aoShade = 0.94f),
-                    SculptedRing( 3.20f, 0.24f, 0.24f, offsetY = 0.04f, offsetZ = -0.05f, aoShade = 0.96f),
-                    SculptedRing( 4.45f, 0.14f, 0.14f, aoShade = 0.92f)
-                ),
-                sides = 12, uvTileU = 2f, uvTileV = 3f,
-                radialOffsetFn = { i, theta ->
-                    if (i == 0) 0.18f * max(0f, cos(theta * 5f))
-                    else if (i == 1) 0.06f * cos(theta * 5f)
-                    else 0.02f * sin(theta * 3f + i)
-                }
+            // Small mossy stone at tree base for grounded contact detail
+            mb.setMaterial(0.62f, 0.64f, 0.60f, PbrMaterialBank.MAT_ROCK_SAND)
+            mb.addEllipsoid(0.58f, 0.14f, 0.28f, 0.44f, 0.24f, 0.38f, stacks = 2, slices = 5)
+
+            // 5 crisp stacked faceted low-poly conifer tiers with deep base shadow & sunlit olive crest
+            val tiers = listOf(
+                Triple(1.55f, 2.95f, 2.25f),
+                Triple(2.85f, 2.48f, 2.20f),
+                Triple(4.15f, 1.98f, 2.15f),
+                Triple(5.40f, 1.48f, 2.05f),
+                Triple(6.55f, 0.96f, 2.00f)
             )
-            // 4 crooked spreading structural oak boughs extending into canopy lobes
-            val boughDirs = listOf(
-                Triple(1.55f, 4.35f, 0.95f),
-                Triple(-1.45f, 4.45f, -0.85f),
-                Triple(-0.85f, 4.15f, 1.45f),
-                Triple(0.80f, 4.25f, -1.35f)
-            )
-            for ((bx, by, bz) in boughDirs) {
-                mb.addLoftAlongSpine(
+            tiers.forEachIndexed { idx, (yBase, rad, h) ->
+                val tone = 0.62f + idx * 0.08f
+                mb.setMaterial(tone * 0.72f, tone * 0.94f, tone * 0.74f, PbrMaterialBank.MAT_PINE_FOLIAGE)
+                mb.addSmoothLoft(
+                    cx = (if (idx % 2 == 0) 0.06f else -0.05f),
+                    cy = yBase,
+                    cz = (if (idx % 2 == 0) -0.04f else 0.05f),
                     rings = listOf(
-                        SpineRing(0.02f, 2.95f, -0.02f, 0.14f, 0.14f, aoShade = 0.82f),
-                        SpineRing(bx * 0.52f, 3.65f, bz * 0.52f, 0.10f, 0.10f, aoShade = 0.92f),
-                        SpineRing(bx, by, bz, 0.045f, 0.045f, aoShade = 0.96f)
+                        LoftRing(-0.18f, rad * 0.52f, rad * 0.52f),
+                        LoftRing(0.18f, rad, rad),
+                        LoftRing(h * 0.56f, rad * 0.48f, rad * 0.48f),
+                        LoftRing(h, 0.05f, 0.05f)
                     ),
                     sides = 7
                 )
             }
-            // Dense multi-angle volumetric oak leaf clusters (28 overlapping cards)
-            mb.setMaterial(0.88f, 0.92f, 0.76f, PbrMaterialBank.MAT_FOLIAGE_CARD)
-            val clusters = listOf(
-                Triple(0.0f, 5.25f, 0.0f) to 5.4f,
-                Triple(1.55f, 4.55f, 0.95f) to 4.4f,
-                Triple(-1.45f, 4.65f, -0.85f) to 4.5f,
-                Triple(-0.85f, 4.35f, 1.45f) to 4.2f,
-                Triple(0.80f, 4.45f, -1.35f) to 4.1f,
-                Triple(0.65f, 5.85f, -0.45f) to 3.8f,
-                Triple(-0.55f, 5.75f, 0.55f) to 3.8f
+        } else {
+            // Sturdy stylized oak trunk with three branching limbs & exposed root flares
+            mb.addSmoothLoft(
+                cx = 0f, cy = 0f, cz = 0f,
+                rings = listOf(
+                    LoftRing(-0.12f, 0.72f, 0.72f),
+                    LoftRing(0.75f, 0.38f, 0.38f),
+                    LoftRing(2.65f, 0.27f, 0.27f),
+                    LoftRing(4.20f, 0.17f, 0.17f)
+                ),
+                sides = 6
             )
-            clusters.forEachIndexed { idx, (pos, span) ->
-                val baseAng = idx * 0.48f
-                mb.addAlphaCard(pos.first, pos.second, pos.third, span, span * 0.84f, baseAng, tiltRad = 0.18f)
-                mb.addAlphaCard(pos.first, pos.second, pos.third, span, span * 0.84f, baseAng + PI.toFloat() * 0.25f, tiltRad = -0.22f)
-                mb.addAlphaCard(pos.first, pos.second, pos.third, span, span * 0.84f, baseAng + PI.toFloat() * 0.50f, tiltRad = 0.28f)
-                mb.addAlphaCard(pos.first, pos.second, pos.third, span, span * 0.84f, baseAng + PI.toFloat() * 0.75f, tiltRad = -0.14f)
+            mb.addLoftAlongSpine(
+                rings = listOf(
+                    SpineRing(0f, 2.55f, 0f, 0.18f, 0.18f),
+                    SpineRing(1.18f, 3.92f, 0.68f, 0.09f, 0.09f)
+                ),
+                sides = 5
+            )
+            mb.addLoftAlongSpine(
+                rings = listOf(
+                    SpineRing(0f, 2.75f, 0f, 0.16f, 0.16f),
+                    SpineRing(-1.12f, 3.98f, -0.62f, 0.09f, 0.09f)
+                ),
+                sides = 5
+            )
+            mb.addLoftAlongSpine(
+                rings = listOf(
+                    SpineRing(0f, 2.90f, 0f, 0.14f, 0.14f),
+                    SpineRing(-0.42f, 4.10f, 1.05f, 0.08f, 0.08f)
+                ),
+                sides = 5
+            )
+            // Grounded field stone at oak roots
+            mb.setMaterial(0.64f, 0.64f, 0.58f, PbrMaterialBank.MAT_ROCK_SAND)
+            mb.addEllipsoid(-0.66f, 0.16f, 0.38f, 0.52f, 0.28f, 0.42f, stacks = 2, slices = 5)
+
+            // Clustered faceted low-poly oak canopy puffs with deep olive-emerald silhouettes & muted sage crests
+            val puffs = listOf(
+                Triple(0f, 5.20f, 0f) to floatArrayOf(2.22f, 1.72f, 2.12f, 0.80f),
+                Triple(1.42f, 4.38f, 0.74f) to floatArrayOf(1.56f, 1.24f, 1.50f, 0.72f),
+                Triple(-1.38f, 4.46f, -0.72f) to floatArrayOf(1.62f, 1.28f, 1.54f, 0.74f),
+                Triple(-0.66f, 4.12f, 1.32f) to floatArrayOf(1.42f, 1.12f, 1.38f, 0.66f),
+                Triple(0.78f, 4.26f, -1.28f) to floatArrayOf(1.40f, 1.10f, 1.34f, 0.68f),
+                Triple(0.28f, 6.32f, -0.24f) to floatArrayOf(1.28f, 1.02f, 1.22f, 0.92f),
+                Triple(-0.52f, 5.88f, 0.52f) to floatArrayOf(1.06f, 0.86f, 1.02f, 0.86f)
+            )
+            for ((pos, p) in puffs) {
+                val tone = p[3]
+                mb.setMaterial(tone * 0.76f, tone * 0.94f, tone * 0.66f, PbrMaterialBank.MAT_FOLIAGE_CARD)
+                mb.addEllipsoid(pos.first, pos.second, pos.third, p[0], p[1], p[2], stacks = 4, slices = 7)
             }
         }
         return mb.buildVertexArray()
@@ -2232,26 +2558,22 @@ class MedievalModelLibrary {
 
     private fun buildGrassTuft(): FloatArray {
         val mb = SculptMeshBuilder()
-        mb.setMaterial(0.90f, 0.94f, 0.80f, PbrMaterialBank.MAT_GRASS_BLADE)
-        mb.addAlphaCard(0f, 0.44f, 0f, 2.1f, 0.92f, 0.18f, tiltRad = 0.12f)
-        mb.addAlphaCard(0f, 0.44f, 0f, 2.1f, 0.92f, 0.18f + PI.toFloat() / 3f, tiltRad = -0.10f)
-        mb.addAlphaCard(0f, 0.44f, 0f, 2.1f, 0.92f, 0.18f + 2f * PI.toFloat() / 3f, tiltRad = 0.08f)
+        mb.setMaterial(0.58f, 0.68f, 0.44f, PbrMaterialBank.MAT_GRASS_BLADE)
+        mb.addAlphaCard(0f, 0.58f, 0f, 2.25f, 1.24f, 0.18f, tiltRad = 0.14f)
+        mb.addAlphaCard(0f, 0.58f, 0f, 2.25f, 1.24f, 0.18f + PI.toFloat() / 3f, tiltRad = -0.12f)
+        mb.addAlphaCard(0f, 0.58f, 0f, 2.25f, 1.24f, 0.18f + 2f * PI.toFloat() / 3f, tiltRad = 0.10f)
         return mb.buildVertexArray()
     }
 
     private fun buildBoulder(): FloatArray {
         val mb = SculptMeshBuilder()
-        mb.setMaterial(0.74f, 0.72f, 0.68f, PbrMaterialBank.MAT_ROCK_SAND)
-        mb.addSmoothLoft(
-            cx = 0f, cy = 0f, cz = 0f,
-            rings = listOf(
-                LoftRing(-0.2f, 1.05f, 0.92f),
-                LoftRing(0.55f, 0.92f, 0.82f, offsetY = 0.08f),
-                LoftRing(1.05f, 0.58f, 0.52f, offsetY = -0.05f),
-                LoftRing(1.32f, 0.18f, 0.16f)
-            ),
-            sides = 9
-        )
+        // Chiseled primary boulder with cool slate base & sunlit ochre crest
+        mb.setMaterial(0.76f, 0.77f, 0.76f, PbrMaterialBank.MAT_ROCK_SAND)
+        mb.addEllipsoid(0f, 0.44f, 0f, 1.18f, 0.88f, 0.98f, stacks = 3, slices = 6)
+        mb.setMaterial(0.60f, 0.62f, 0.66f, PbrMaterialBank.MAT_ROCK_SAND)
+        mb.addEllipsoid(0.66f, 0.24f, 0.38f, 0.64f, 0.48f, 0.56f, stacks = 3, slices = 5)
+        mb.setMaterial(0.84f, 0.82f, 0.76f, PbrMaterialBank.MAT_ROCK_SAND)
+        mb.addEllipsoid(-0.56f, 0.18f, -0.34f, 0.46f, 0.32f, 0.42f, stacks = 2, slices = 5)
         return mb.buildVertexArray()
     }
 
@@ -2437,14 +2759,14 @@ class MedievalModelLibrary {
         // Central stone citadel keep + parapet + tall slate/terracotta roof
         mb.addBox(0f, 1.28f, 0f, 0.50f, 1.15f, 0.50f, topScaleX = 0.92f, topScaleZ = 0.92f, uvScale = 2.5f)
         mb.addBox(0f, 2.48f, 0f, 0.54f, 0.09f, 0.54f, uvScale = 2f)
-        mb.setMaterial(0.62f, 0.28f, 0.21f, PbrMaterialBank.MAT_CLOTH)
+        mb.setMaterial(0.92f, 0.88f, 0.85f, PbrMaterialBank.MAT_ROOF_SHINGLE)
         mb.addSmoothLoft(
             cx = 0f, cy = 2.56f, cz = 0f,
             rings = listOf(
                 LoftRing(0.0f, 0.62f, 0.62f),
                 LoftRing(0.78f, 0.03f, 0.03f)
             ),
-            sides = 4, uvTileU = 2f
+            sides = 4, uvTileU = 3f
         )
         // Twin front gatehouse drum towers + archway lintel (+Z side)
         mb.setMaterial(0.76f, 0.74f, 0.70f, PbrMaterialBank.MAT_STONE)
@@ -2454,11 +2776,11 @@ class MedievalModelLibrary {
                 rings = listOf(LoftRing(0.0f, 0.25f, 0.25f), LoftRing(1.36f, 0.22f, 0.22f)),
                 sides = 10, uvTileU = 2f
             )
-            mb.setMaterial(0.62f, 0.28f, 0.21f, PbrMaterialBank.MAT_CLOTH)
+            mb.setMaterial(0.92f, 0.88f, 0.85f, PbrMaterialBank.MAT_ROOF_SHINGLE)
             mb.addSmoothLoft(
                 cx = gx, cy = 1.36f, cz = 1.48f,
                 rings = listOf(LoftRing(0.0f, 0.26f, 0.26f), LoftRing(0.38f, 0.02f, 0.02f)),
-                sides = 10
+                sides = 10, uvTileU = 2f
             )
             mb.setMaterial(0.76f, 0.74f, 0.70f, PbrMaterialBank.MAT_STONE)
         }
@@ -2479,11 +2801,11 @@ class MedievalModelLibrary {
                 ),
                 sides = 12, uvTileU = 2f
             )
-            mb.setMaterial(0.62f, 0.28f, 0.21f, PbrMaterialBank.MAT_CLOTH)
+            mb.setMaterial(0.92f, 0.88f, 0.85f, PbrMaterialBank.MAT_ROOF_SHINGLE)
             mb.addSmoothLoft(
                 cx = tx, cy = 1.54f, cz = tz,
                 rings = listOf(LoftRing(0.0f, 0.34f, 0.34f), LoftRing(0.52f, 0.02f, 0.02f)),
-                sides = 12
+                sides = 12, uvTileU = 2f
             )
         }
         // Dense Cluster of Inner Timber & Plaster Townhouses
@@ -2495,7 +2817,7 @@ class MedievalModelLibrary {
         for ((hx, hz, rot) in houses) {
             mb.setMaterial(0.82f, 0.78f, 0.70f, PbrMaterialBank.MAT_STONE)
             mb.addSlantedPlate(hx, 0.90f, hz, 0.22f, 0.22f, 0.16f, yawYRad = rot)
-            mb.setMaterial(0.58f, 0.32f, 0.22f, PbrMaterialBank.MAT_WOOD_LEATHER)
+            mb.setMaterial(0.90f, 0.86f, 0.82f, PbrMaterialBank.MAT_ROOF_SHINGLE)
             mb.addSlantedPlate(hx, 1.24f, hz, 0.24f, 0.14f, 0.18f, yawYRad = rot)
         }
         return mb.buildVertexArray()
@@ -2516,14 +2838,14 @@ class MedievalModelLibrary {
         // Central stone donjon keep
         mb.addBox(0f, 1.38f, 0f, 0.46f, 0.96f, 0.46f, topScaleX = 0.91f, topScaleZ = 0.91f, uvScale = 2.5f)
         mb.addBox(0f, 2.38f, 0f, 0.48f, 0.08f, 0.48f)
-        // Slate keep roof
-        mb.setMaterial(0.32f, 0.36f, 0.42f, PbrMaterialBank.MAT_STEEL)
+        // Slate/shingle keep roof
+        mb.setMaterial(0.72f, 0.72f, 0.74f, PbrMaterialBank.MAT_ROOF_SHINGLE)
         mb.addSmoothLoft(
             cx = 0f, cy = 2.46f, cz = 0f,
             rings = listOf(LoftRing(0.0f, 0.56f, 0.56f), LoftRing(0.58f, 0.03f, 0.03f)),
-            sides = 4
+            sides = 4, uvTileU = 2.5f
         )
-        // 4 Cylindrical Corner Drum Towers with Slate Caps
+        // 4 Cylindrical Corner Drum Towers with Shingle Caps
         for ((tx, tz) in listOf(-0.96f to -0.96f, 0.96f to -0.96f, -0.96f to 0.96f, 0.96f to 0.96f)) {
             mb.setMaterial(0.75f, 0.74f, 0.71f, PbrMaterialBank.MAT_STONE)
             mb.addSmoothLoft(
@@ -2535,11 +2857,11 @@ class MedievalModelLibrary {
                 ),
                 sides = 12, uvTileU = 2f
             )
-            mb.setMaterial(0.32f, 0.36f, 0.42f, PbrMaterialBank.MAT_STEEL)
+            mb.setMaterial(0.72f, 0.72f, 0.74f, PbrMaterialBank.MAT_ROOF_SHINGLE)
             mb.addSmoothLoft(
                 cx = tx, cy = 1.34f, cz = tz,
                 rings = listOf(LoftRing(0.0f, 0.29f, 0.29f), LoftRing(0.38f, 0.02f, 0.02f)),
-                sides = 12
+                sides = 12, uvTileU = 2f
             )
         }
         // Timber gatehouse door on +Z wall
@@ -2677,6 +2999,142 @@ class MedievalModelLibrary {
         mb.addDiamondBlade(0f, 2.38f, 0f, 0.08f, 0.03f, 0.03f, 0.22f, 0.14f)
         mb.setMaterial(0.96f, 0.94f, 0.90f, PbrMaterialBank.MAT_CLOTH)
         mb.addBox(0.42f, 2.02f, 0f, 0.42f, 0.26f, 0.02f, topScaleX = 0.88f)
+        return mb.buildVertexArray()
+    }
+
+    private fun buildCooperedBarrel(): FloatArray {
+        val mb = SculptMeshBuilder()
+        mb.setMaterial(0.54f, 0.38f, 0.22f, PbrMaterialBank.MAT_WOOD_LEATHER)
+        mb.addSculptedLoft(
+            cx = 0f, cy = 0f, cz = 0f,
+            rings = listOf(
+                SculptedRing(0.00f, 0.31f, 0.31f, aoShade = 0.78f),
+                SculptedRing(0.24f, 0.37f, 0.37f, aoShade = 0.94f),
+                SculptedRing(0.46f, 0.39f, 0.39f, aoShade = 1.00f),
+                SculptedRing(0.68f, 0.37f, 0.37f, aoShade = 0.96f),
+                SculptedRing(0.92f, 0.31f, 0.31f, aoShade = 0.88f)
+            ),
+            sides = 14, uvTileU = 2.0f, uvTileV = 1.4f
+        )
+        mb.setMaterial(0.34f, 0.36f, 0.40f, PbrMaterialBank.MAT_DARK_IRON)
+        for (ry in listOf(0.14f, 0.76f)) {
+            mb.addSmoothLoft(
+                cx = 0f, cy = ry, cz = 0f,
+                rings = listOf(LoftRing(-0.025f, 0.355f, 0.355f), LoftRing(0.025f, 0.355f, 0.355f)),
+                sides = 14
+            )
+        }
+        return mb.buildVertexArray()
+    }
+
+    private fun buildBundledHayBale(): FloatArray {
+        val mb = SculptMeshBuilder()
+        mb.setMaterial(0.92f, 0.82f, 0.46f, PbrMaterialBank.MAT_WOOD_LEATHER)
+        mb.addSculptedLoft(
+            cx = 0f, cy = 0.38f, cz = 0f,
+            rings = listOf(
+                SculptedRing(-0.56f, 0.38f, 0.40f, aoShade = 0.82f),
+                SculptedRing(-0.26f, 0.42f, 0.44f, aoShade = 0.96f),
+                SculptedRing( 0.00f, 0.41f, 0.43f, aoShade = 1.00f),
+                SculptedRing( 0.26f, 0.42f, 0.44f, aoShade = 0.96f),
+                SculptedRing( 0.56f, 0.38f, 0.40f, aoShade = 0.82f)
+            ),
+            sides = 12, axisAlongX = true, uvTileU = 2.2f, uvTileV = 1.5f
+        )
+        mb.setMaterial(0.44f, 0.30f, 0.16f, PbrMaterialBank.MAT_LEATHER)
+        for (rx in listOf(-0.24f, 0.24f)) {
+            mb.addSmoothLoft(
+                cx = rx, cy = 0.38f, cz = 0f,
+                rings = listOf(LoftRing(-0.02f, 0.445f, 0.445f), LoftRing(0.02f, 0.445f, 0.445f)),
+                sides = 12, axisAlongX = true
+            )
+        }
+        return mb.buildVertexArray()
+    }
+
+    private fun buildCampfireRing(): FloatArray {
+        val mb = SculptMeshBuilder()
+        mb.setMaterial(0.68f, 0.66f, 0.62f, PbrMaterialBank.MAT_ROCK_SAND)
+        for (i in 0 until 9) {
+            val a = i * (2f * PI.toFloat() / 9f)
+            val rx = cos(a) * 0.62f
+            val rz = sin(a) * 0.62f
+            val rr = 0.14f + (i % 3) * 0.025f
+            mb.addEllipsoid(rx, 0.08f, rz, rr, 0.10f, rr * 0.85f, stacks = 4, slices = 8)
+        }
+        mb.setMaterial(0.28f, 0.18f, 0.11f, PbrMaterialBank.MAT_WOOD_LEATHER)
+        for (i in 0 until 4) {
+            val a = i * (PI.toFloat() * 0.25f) + 0.2f
+            mb.addLoftAlongSpine(
+                rings = listOf(
+                    SpineRing(cos(a) * 0.42f, 0.06f, sin(a) * 0.42f, 0.065f, 0.065f, aoShade = 0.85f),
+                    SpineRing(cos(a) * 0.04f, 0.22f, sin(a) * 0.04f, 0.055f, 0.055f, aoShade = 0.96f),
+                    SpineRing(-cos(a) * 0.36f, 0.07f, -sin(a) * 0.36f, 0.060f, 0.060f, aoShade = 0.85f)
+                ),
+                sides = 7
+            )
+        }
+        // Glowing ember core
+        mb.setMaterial(0.92f, 0.38f, 0.12f, PbrMaterialBank.MAT_CLOTH)
+        mb.addEllipsoid(0f, 0.06f, 0f, 0.30f, 0.06f, 0.30f, stacks = 4, slices = 10)
+        return mb.buildVertexArray()
+    }
+
+    private fun buildSpokedMarketCart(): FloatArray {
+        val mb = SculptMeshBuilder()
+        mb.setMaterial(0.48f, 0.33f, 0.18f, PbrMaterialBank.MAT_WOOD_LEATHER)
+        // Cart plank bed & slatted side rails
+        mb.addBox(0f, 0.48f, 0f, 0.96f, 0.06f, 0.62f, uvScale = 2.0f)
+        mb.addBox(0f, 0.72f,  0.58f, 0.94f, 0.18f, 0.04f, uvScale = 2.0f)
+        mb.addBox(0f, 0.72f, -0.58f, 0.94f, 0.18f, 0.04f, uvScale = 2.0f)
+        mb.addBox(-0.92f, 0.72f, 0f, 0.04f, 0.18f, 0.56f, uvScale = 2.0f)
+        // Draft shafts extending forward
+        mb.addBox(1.42f, 0.48f,  0.42f, 0.56f, 0.045f, 0.045f)
+        mb.addBox(1.42f, 0.48f, -0.42f, 0.56f, 0.045f, 0.045f)
+        // Twin wooden wheels with iron rims & spokes
+        for (wz in listOf(-0.68f, 0.68f)) {
+            mb.setMaterial(0.38f, 0.26f, 0.14f, PbrMaterialBank.MAT_WOOD_LEATHER)
+            mb.addSmoothLoft(
+                cx = -0.05f, cy = 0.42f, cz = wz,
+                rings = listOf(LoftRing(-0.05f, 0.42f, 0.42f), LoftRing(0.05f, 0.42f, 0.42f)),
+                sides = 14, capBottom = false, capTop = false
+            )
+            mb.setMaterial(0.34f, 0.36f, 0.40f, PbrMaterialBank.MAT_DARK_IRON)
+            mb.addSmoothLoft(
+                cx = -0.05f, cy = 0.42f, cz = wz,
+                rings = listOf(LoftRing(-0.06f, 0.435f, 0.435f), LoftRing(0.06f, 0.435f, 0.435f)),
+                sides = 14, capBottom = false, capTop = false
+            )
+            mb.addEllipsoid(-0.05f, 0.42f, wz, 0.10f, 0.10f, 0.08f, stacks = 4, slices = 8)
+            mb.setMaterial(0.46f, 0.32f, 0.18f, PbrMaterialBank.MAT_WOOD_LEATHER)
+            for (sp in 0 until 4) {
+                val ang = sp * (PI.toFloat() * 0.25f)
+                val dx = cos(ang) * 0.40f
+                val dy = sin(ang) * 0.40f
+                mb.addLoftAlongSpine(
+                    rings = listOf(
+                        SpineRing(-0.05f - dx, 0.42f - dy, wz, 0.025f, 0.025f),
+                        SpineRing(-0.05f + dx, 0.42f + dy, wz, 0.025f, 0.025f)
+                    ),
+                    sides = 6
+                )
+            }
+        }
+        // Grain sacks / cargo inside cart
+        mb.setMaterial(0.84f, 0.78f, 0.64f, PbrMaterialBank.MAT_CLOTH)
+        mb.addEllipsoid(-0.34f, 0.68f, -0.18f, 0.34f, 0.18f, 0.22f, stacks = 5, slices = 8)
+        mb.addEllipsoid( 0.24f, 0.66f,  0.14f, 0.30f, 0.16f, 0.24f, stacks = 5, slices = 8)
+        return mb.buildVertexArray()
+    }
+
+    private fun buildShrubCluster(): FloatArray {
+        val mb = SculptMeshBuilder()
+        mb.setMaterial(0.78f, 0.92f, 0.66f, PbrMaterialBank.MAT_FOLIAGE_CARD)
+        mb.addEllipsoid(0f, 0.46f, 0f, 0.86f, 0.60f, 0.80f, stacks = 3, slices = 6)
+        mb.setMaterial(0.64f, 0.82f, 0.58f, PbrMaterialBank.MAT_FOLIAGE_CARD)
+        mb.addEllipsoid(0.56f, 0.32f, 0.28f, 0.58f, 0.44f, 0.56f, stacks = 3, slices = 6)
+        mb.setMaterial(0.92f, 1.02f, 0.72f, PbrMaterialBank.MAT_FOLIAGE_CARD)
+        mb.addEllipsoid(-0.48f, 0.40f, -0.22f, 0.54f, 0.48f, 0.50f, stacks = 3, slices = 5)
         return mb.buildVertexArray()
     }
     }

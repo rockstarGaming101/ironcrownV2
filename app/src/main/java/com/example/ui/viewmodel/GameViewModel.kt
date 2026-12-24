@@ -24,6 +24,8 @@ import com.example.model.*
 import com.example.ui.render3d.CampaignMap3DRenderer
 import com.example.ui.render3d.MedievalModelLibrary
 import com.example.ui.render3d.PbrMaterialBank
+import com.example.ui.render3d.SkinnedModelBank
+import com.example.ui.render3d.WorldMath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -118,13 +120,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         SoundManager.init(application)
-        SoundManager.setMusicMode(MusicMode.TITLE)
-        viewModelScope.launch(Dispatchers.Default) {
+        viewModelScope.launch(Dispatchers.IO) {
+            delay(500L)
+            if (SoundManager.desiredMode == MusicMode.NONE) {
+                SoundManager.setMusicMode(MusicMode.TITLE)
+            }
+            delay(3000L)
             try {
                 CalradiaNavGraph.isWalkableLand(1600f, 1000f)
-                PbrMaterialBank.prewarm(application)
-                MedievalModelLibrary.prewarm()
-                CampaignMap3DRenderer.prewarm()
+                delay(120L)
+                WorldMath.prewarmCampaignTerrain()
+                delay(150L)
+                try { CampaignMap3DRenderer.prewarm() } catch (_: Throwable) {}
+                delay(150L)
+                try { PbrMaterialBank.prewarm(application) } catch (_: Throwable) {}
+                delay(150L)
+                try { MedievalModelLibrary.prewarm(application) } catch (_: Throwable) {}
+                delay(150L)
+                try { SkinnedModelBank.prewarmCommon(application) } catch (_: Throwable) {}
             } catch (_: Throwable) {
             }
         }
@@ -262,7 +275,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         screen = AppScreen.CAMPAIGN_MAP,
-                        campaign = loaded.copy(isPaused = true),
+                        campaign = loaded.copy(isPaused = false),
                         activeSettlementId = null,
                         pendingBriefing = null,
                         activeTournament = null,
@@ -320,7 +333,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         SoundManager.playUiClick()
         _uiState.update { state ->
             val camp = state.campaign ?: return@update state
-            state.copy(campaign = camp.copy(timeSpeed = speed, isPaused = false, waitingInSettlementId = null))
+            state.copy(campaign = camp.copy(timeSpeed = speed, isPaused = false))
         }
     }
 
@@ -403,7 +416,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 return@update state.copy(
                     screen = AppScreen.SETTLEMENT,
                     activeSettlementId = s.id,
-                    campaign = cargoCamp.copy(isPaused = true),
+                    campaign = cargoCamp.copy(isPaused = true, waitingInSettlementId = null),
                     statusMessage = cargoMsg ?: state.statusMessage
                 )
             }
@@ -436,9 +449,32 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 screen = AppScreen.SETTLEMENT,
                 activeSettlementId = settlementId,
                 selectedPartyId = null,
-                campaign = cargoCamp.copy(isPaused = true),
+                campaign = cargoCamp.copy(isPaused = true, waitingInSettlementId = null),
                 statusMessage = cargoMsg ?: state.statusMessage
             )
+        }
+    }
+
+    fun toggleRestInSettlement(settlementId: String) {
+        SoundManager.playUiClick()
+        _uiState.update { state ->
+            val camp = state.campaign ?: return@update state
+            val isRestingNow = camp.waitingInSettlementId == settlementId && !camp.isPaused
+            if (isRestingNow) {
+                state.copy(
+                    campaign = camp.copy(isPaused = true, waitingInSettlementId = null),
+                    statusMessage = "Resting paused — settlement time is stopped."
+                )
+            } else {
+                state.copy(
+                    campaign = camp.copy(
+                        isPaused = false,
+                        waitingInSettlementId = settlementId,
+                        timeSpeed = camp.timeSpeed.coerceAtLeast(2)
+                    ),
+                    statusMessage = "Resting in settlement — time runs while your party heals."
+                )
+            }
         }
     }
 
@@ -517,7 +553,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 activeConversationPartyId = null,
                 activeConversationCompanionId = null,
                 showBannerCustomizer = false,
-                campaign = camp?.copy(isPaused = true)
+                campaign = camp?.copy(isPaused = false, waitingInSettlementId = null)
             )
         }
     }
@@ -531,7 +567,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             state.copy(
                 screen = AppScreen.PARTY_AND_CLAN,
                 initialRosterTab = tabIndex,
-                campaign = camp.copy(isPaused = true)
+                campaign = camp.copy(isPaused = false)
             )
         }
     }
@@ -544,7 +580,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val camp = state.campaign ?: return@update state
             state.copy(
                 screen = AppScreen.ENCYCLOPEDIA,
-                campaign = camp.copy(isPaused = true)
+                campaign = camp.copy(isPaused = false)
             )
         }
     }
@@ -558,7 +594,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 screen = AppScreen.CAMPAIGN_MAP,
                 activeSettlementId = null,
                 pendingFocusCoords = x to y,
-                campaign = camp.copy(isPaused = true)
+                campaign = camp.copy(isPaused = false)
             )
         }
     }
@@ -1900,7 +1936,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 CampaignEngine.calculateHeroPower(camp.hero, camp.forgedWeapons) + allyPower,
             canRetreat = true,
             alliedTroops = allyTroops,
-            alliedLordNames = allyNames
+            alliedLordNames = allyNames,
+            biome = WorldMath.resolveBattleBiome(s.x, s.y),
+            terrainSeed = WorldMath.terrainSeedForLocation(s.x, s.y)
         )
         _uiState.update {
             it.copy(
@@ -1933,7 +1971,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 CampaignEngine.calculateHeroPower(camp.hero, camp.forgedWeapons) + allyPower,
             canRetreat = true,
             alliedTroops = allyTroops,
-            alliedLordNames = allyNames
+            alliedLordNames = allyNames,
+            biome = WorldMath.resolveBattleBiome(s.x, s.y),
+            terrainSeed = WorldMath.terrainSeedForLocation(s.x, s.y)
         )
         SoundManager.playWarHorn()
         _uiState.update {
@@ -1994,7 +2034,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             playerTotalPower = CampaignEngine.calculatePartyPower(updatedCamp.playerTroops) +
                 CampaignEngine.calculateHeroPower(updatedCamp.hero, updatedCamp.forgedWeapons) + allyPower,
             alliedTroops = allyTroops,
-            alliedLordNames = allyNames
+            alliedLordNames = allyNames,
+            biome = WorldMath.resolveBattleBiome(p.x, p.y),
+            terrainSeed = WorldMath.terrainSeedForLocation(p.x, p.y)
         )
         _uiState.update {
             it.copy(
@@ -2239,10 +2281,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleBattlePause() {
+        val cur = _uiState.value.activeBattle ?: return
+        if (cur.battleType == BattleType.TOURNAMENT) return
         SoundManager.playUiClick()
         battleDiscreteEpoch.incrementAndGet()
         _uiState.update { state ->
             val b = state.activeBattle ?: return@update state
+            if (b.battleType == BattleType.TOURNAMENT) return@update state
             state.copy(activeBattle = b.copy(isPaused = !b.isPaused))
         }
     }
@@ -2309,11 +2354,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val stepStartNs = System.nanoTime()
                 val currentState = _uiState.value
                 val rawCamp = currentState.campaign
-                val activeSimulation = currentState.screen == AppScreen.CAMPAIGN_MAP &&
+                val activeSimulation = (currentState.screen == AppScreen.CAMPAIGN_MAP || currentState.screen == AppScreen.SETTLEMENT) &&
                     rawCamp != null &&
                     !rawCamp.isPaused &&
                     currentState.pendingBriefing == null &&
                     currentState.lastBattleResult == null &&
+                    rawCamp.pendingCaptivity == null &&
                     rawCamp.pendingEnvoyResponse == null &&
                     rawCamp.pendingMarshalElection == null &&
                     rawCamp.pendingElection == null &&
@@ -2348,11 +2394,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 var committed = false
                 var cargoToastMsg: String? = null
                 _uiState.update { st ->
-                    if (st.screen != AppScreen.CAMPAIGN_MAP ||
+                    if ((st.screen != AppScreen.CAMPAIGN_MAP && st.screen != AppScreen.SETTLEMENT) ||
                         st.campaign !== rawCamp ||
                         st.pendingBriefing != null ||
                         st.lastBattleResult != null ||
-                        st.campaign.isPaused == true
+                        st.campaign.isPaused
                     ) {
                         st
                     } else {
@@ -2377,7 +2423,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                                     val (cargoState, cargoMsg) = QuestAndStoryEngine.checkCargoArrival(sim.state, sim.arrivedAtSettlementId)
                                     cargoToastMsg = cargoMsg
                                     st.copy(
-                                        campaign = cargoState,
+                                        campaign = cargoState.copy(isPaused = true, waitingInSettlementId = null),
                                         screen = AppScreen.SETTLEMENT,
                                         activeSettlementId = sim.arrivedAtSettlementId,
                                         statusMessage = cargoMsg ?: eventNotice
@@ -2441,7 +2487,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val workMs = (System.nanoTime() - stepStartNs) / 1_000_000L
-                delay(if (committed) (16L - workMs).coerceAtLeast(1L) else 1L)
+                delay(if (committed) (33L - workMs).coerceAtLeast(10L) else 16L)
             }
         }
     }

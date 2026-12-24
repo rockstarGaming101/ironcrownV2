@@ -117,7 +117,12 @@ data class BattleUnit(
     val isAntiCavalry: Boolean = false,
     val throwingAmmo: Int = 0,
     val isCrossbow: Boolean = false,
-    val isBraced: Boolean = false
+    val isBraced: Boolean = false,
+    val mass: Float = if (isMounted) 4.2f else if (tier >= 4) 1.25f else 1.0f,
+    val chargeMomentum: Float = 0f,
+    val knockbackTimer: Float = 0f,
+    val staggerTimer: Float = 0f,
+    val elevation: Float = 0f
 )
 
 data class BattleParticle(
@@ -154,7 +159,8 @@ data class BattleProjectile(
     val vz: Float = 0f,
     val teamId: Int = if (isPlayerTeam) 0 else 1,
     val isJavelin: Boolean = false,
-    val armorPierce: Float = 0f
+    val armorPierce: Float = 0f,
+    val drag: Float = if (isJavelin) 0.14f else 0.08f
 )
 
 data class BattleObstacle(
@@ -168,14 +174,48 @@ enum class ObstacleKind {
     TREE, ROCK, CASTLE_WALL, GATE_BROKEN, GATE_INTACT
 }
 
+enum class BattleBiome(val displayName: String) {
+    PLAINS("Meadow Plains"),
+    FOREST("Forest Glade"),
+    DESERT("Desert Dunes"),
+    SNOW_TUNDRA("Snow Tundra"),
+    HIGHLANDS("Highland Pass"),
+    STEPPE("Khuzait Steppe"),
+    COASTAL_RIVER("River Ford")
+}
+
 data class SiegeGateState(
     val x: Float,
     val y: Float,
     val width: Float,
     val hp: Float,
-    val maxHp: Float
+    val maxHp: Float,
+    val batteringRamHp: Float = 480f,
+    val batteringRamMaxHp: Float = 480f,
+    val batteringRamProgress: Float = 0f,
+    val leftTowerProgress: Float = 0f,
+    val leftTowerHp: Float = 400f,
+    val leftTowerMaxHp: Float = 400f,
+    val rightTowerProgress: Float = 0f,
+    val rightTowerHp: Float = 400f,
+    val rightTowerMaxHp: Float = 400f,
+    val keepCaptureProgress: Float = -1f,
+    val boilingOilCooldown: Float = 4.5f,
+    val oilFlashTimer: Float = 0f
 ) {
     val isBreached: Boolean get() = hp <= 0f
+    val ramAlive: Boolean get() = batteringRamHp > 0f
+    val ramDocked: Boolean get() = ramAlive && batteringRamProgress >= 0.98f
+    val leftTowerDeployed: Boolean get() = leftTowerHp > 0f && leftTowerProgress >= 0.98f
+    val rightTowerDeployed: Boolean get() = rightTowerHp > 0f && rightTowerProgress >= 0.98f
+    val anyWallAccess: Boolean get() = isBreached || leftTowerDeployed || rightTowerDeployed
+    val phaseLabel: String
+        get() = when {
+            keepCaptureProgress > -0.85f && anyWallAccess -> "COURTYARD"
+            isBreached -> "BREACHED"
+            ramDocked || leftTowerDeployed || rightTowerDeployed -> "ASSAULT"
+            else -> "APPROACH"
+        }
 }
 
 data class BattleBriefing(
@@ -189,7 +229,9 @@ data class BattleBriefing(
     val playerTotalPower: Int,
     val canRetreat: Boolean = true,
     val alliedTroops: List<PartyTroopStack> = emptyList(),
-    val alliedLordNames: List<String> = emptyList()
+    val alliedLordNames: List<String> = emptyList(),
+    val biome: BattleBiome = BattleBiome.PLAINS,
+    val terrainSeed: Int = 0
 )
 
 data class BattleResult(
@@ -264,7 +306,9 @@ data class BattleState(
     val volleySyncTimer: Float = 0f,
     val hasEscapeZones: Boolean = false,
     val playerInEscapeZone: Boolean = false,
-    val participatingRulerIds: List<String> = emptyList()
+    val participatingRulerIds: List<String> = emptyList(),
+    val biome: BattleBiome = BattleBiome.PLAINS,
+    val terrainSeed: Int = 0
 ) {
     val playerAliveCount: Int get() = units.count { it.isPlayerTeam && it.alive } + playerReserveQueue.size
     val enemyAliveCount: Int get() = units.count { !it.isPlayerTeam && it.alive } + enemyReserveQueue.size

@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -46,15 +47,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.R
 import com.example.audio.SoundManager
 import com.example.data.WorldCatalog
 import com.example.engine.CampaignEngine
@@ -766,9 +763,34 @@ fun CampaignMapScreen(
                         }
                     }
                 }
+                campaign.waitingInSettlementId?.let { restingId ->
+                    val restingName = campaign.settlements.firstOrNull { it.id == restingId }?.name ?: "Settlement"
+                    item {
+                        Surface(
+                            shape = CutCornerShape(6.dp),
+                            color = ForestEmerald.copy(alpha = 0.90f),
+                            border = BorderStroke(1.dp, PaleGold.copy(alpha = 0.7f)),
+                            modifier = Modifier.testTag("resting_status_pill")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Default.Hotel, contentDescription = "Resting", tint = WarmParchment, modifier = Modifier.size(13.dp))
+                                Text(
+                                    text = "Resting & Healing in $restingName",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = WarmParchment,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
                 item {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = CutCornerShape(6.dp),
                         color = if (showTerritoryOverlay) BurnishedGold.copy(alpha = 0.9f) else ObsidianNight.copy(alpha = 0.78f),
                         border = BorderStroke(1.dp, BurnishedGold),
                         modifier = Modifier
@@ -1026,7 +1048,7 @@ fun CampaignMapScreen(
                                 ) {
                                     Icon(Icons.Default.MonetizationOn, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Demand Toll")
+                                    Text("Demand toll")
                                 }
                             }
                         }
@@ -1145,7 +1167,7 @@ fun CampaignMapScreen(
                                 onClick = { onChaseParty(selectedParty.id) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Escort Caravan", color = PaleGold)
+                                Text("Escort caravan", color = PaleGold)
                             }
                         } else {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1162,7 +1184,7 @@ fun CampaignMapScreen(
                                     colors = ButtonDefaults.buttonColors(containerColor = AmberTorch, contentColor = ObsidianNight),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                                 ) {
-                                    Text("Demand Toll")
+                                    Text("Demand toll")
                                 }
                                 Button(
                                     onClick = { onRaidOrAttackParty(selectedParty.id) },
@@ -1170,7 +1192,7 @@ fun CampaignMapScreen(
                                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner, contentColor = WarmParchment),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                                 ) {
-                                    Text("Raid Caravan!")
+                                    Text("Raid caravan!")
                                 }
                             }
                         }
@@ -1200,7 +1222,7 @@ fun CampaignMapScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                             ) {
-                                Text(if (hostile) "Attack!" else "Start War!")
+                                Text(if (hostile) "Attack!" else "Start war!")
                             }
                         }
                     }
@@ -1217,7 +1239,7 @@ fun CampaignMapScreen(
                                 modifier = Modifier.weight(1.2f).testTag("attack_bandit_button"),
                                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner)
                             ) {
-                                Text("Attack Bandits!")
+                                Text("Attack bandits!")
                             }
                         }
                     }
@@ -1238,7 +1260,7 @@ fun CampaignMapScreen(
                                     modifier = Modifier.weight(1.2f).testTag("recall_commander_map_button"),
                                     colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald, contentColor = WarmParchment)
                                 ) {
-                                    Text("Recall to Warband")
+                                    Text("Recall to warband")
                                 }
                             }
                         }
@@ -1263,36 +1285,80 @@ fun CampaignMapScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Time controls
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onTogglePause,
-                        modifier = Modifier.testTag("pause_time_button")
+                // Live Day/Night Indicator & Time Speed (Continuous Campaign — No Pause)
+                val barHour = campaign.hourOfDay.toInt().coerceIn(0, 23)
+                val isNightBar = barHour < 5 || barHour >= 21
+                val isDuskOrDawnBar = (barHour in 5..7) || (barHour in 18..20)
+                val nextSpeed = when (campaign.timeSpeed) {
+                    1 -> 2
+                    2 -> 3
+                    else -> 1
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CutCornerShape(6.dp))
+                            .background(
+                                when {
+                                    isNightBar -> ObsidianNight
+                                    isDuskOrDawnBar -> Color(0xFF4A2E1A)
+                                    else -> SmokedBronze
+                                }
+                            )
+                            .border(
+                                1.dp,
+                                when {
+                                    isNightBar -> FrostCyan
+                                    isDuskOrDawnBar -> AmberTorch
+                                    else -> BurnishedGold
+                                },
+                                CutCornerShape(6.dp)
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(if (campaign.isPaused) BurnishedGold else SmokedBronze),
-                            contentAlignment = Alignment.Center
+                        Icon(
+                            imageVector = when {
+                                isNightBar -> Icons.Default.Nightlight
+                                isDuskOrDawnBar -> Icons.Default.WbTwilight
+                                else -> Icons.Default.WbSunny
+                            },
+                            contentDescription = if (isNightBar) "Night" else if (isDuskOrDawnBar) "Twilight" else "Daylight",
+                            tint = when {
+                                isNightBar -> FrostCyan
+                                isDuskOrDawnBar -> AmberTorch
+                                else -> PaleGold
+                            },
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Surface(
+                        onClick = { onSetTimeSpeed(nextSpeed) },
+                        shape = CutCornerShape(6.dp),
+                        color = if (campaign.timeSpeed > 1) BurnishedGold else SmokedBronze,
+                        border = BorderStroke(1.dp, if (campaign.timeSpeed > 1) PaleGold else IronBorder),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("time_speed_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                if (campaign.isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                                contentDescription = if (campaign.isPaused) "Resume Time" else "Pause Time",
-                                tint = if (campaign.isPaused) ObsidianNight else WarmParchment,
-                                modifier = Modifier.size(18.dp)
+                                imageVector = if (campaign.timeSpeed >= 3) Icons.Default.FastForward else Icons.Default.Schedule,
+                                contentDescription = "Cycle Campaign Speed",
+                                tint = if (campaign.timeSpeed > 1) ObsidianNight else PaleGold,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "${campaign.timeSpeed}x",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (campaign.timeSpeed > 1) ObsidianNight else BurnishedGold
                             )
                         }
-                    }
-                    TextButton(
-                        onClick = { onSetTimeSpeed(if (campaign.timeSpeed == 1) 3 else 1) },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = if (campaign.isPaused) "PAUSED" else "${campaign.timeSpeed}x",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = BurnishedGold
-                        )
                     }
                 }
 
@@ -1322,18 +1388,17 @@ fun CampaignMapScreen(
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val artRes = if (pendingBriefing.battleType == BattleType.SIEGE_ASSAULT) {
-                            R.drawable.img_siege_assault_1796799554460
+                        val scene = if (pendingBriefing.battleType == BattleType.SIEGE_ASSAULT) {
+                            LowPolyScene.SIEGE_ASSAULT
                         } else {
-                            R.drawable.img_campaign_hero_1796779682601
+                            LowPolyScene.CAMPAIGN_HERO
                         }
-                        Image(
-                            painter = painterResource(id = artRes),
+                        LowPolySceneBanner(
+                            scene = scene,
                             contentDescription = pendingBriefing.battleType.label,
-                            contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(76.dp)
+                                .height(84.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .border(1.dp, IronBorder, RoundedCornerShape(8.dp))
                         )
@@ -1369,7 +1434,7 @@ fun CampaignMapScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner, contentColor = WarmParchment),
                         modifier = Modifier.testTag("lead_battle_button")
                     ) {
-                        Text("Lead 3D Battle")
+                        Text("Lead 3d battle")
                     }
                 },
                 dismissButton = {
@@ -1383,7 +1448,7 @@ fun CampaignMapScreen(
                             onClick = onAutoResolveBattle,
                             modifier = Modifier.testTag("auto_resolve_button")
                         ) {
-                            Text("Send Troops", color = BurnishedGold)
+                            Text("Send troops", color = BurnishedGold)
                         }
                     }
                 }
@@ -1432,7 +1497,7 @@ fun CampaignMapScreen(
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald)
                                 ) {
-                                    Text("Peace Envoy")
+                                    Text("Peace envoy")
                                 }
                             } else if (myFacId != null && isRuler) {
                                 Button(
@@ -1443,7 +1508,7 @@ fun CampaignMapScreen(
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner)
                                 ) {
-                                    Text("War Envoy")
+                                    Text("War envoy")
                                 }
                             }
                         }
@@ -1583,7 +1648,7 @@ fun BattleResultDialog(
         containerColor = SmokedBronze,
         title = {
             Text(
-                if (result.victory) "VICTORY!" else "DEFEAT",
+                if (result.victory) "Victory!" else "Defeat",
                 style = MaterialTheme.typography.headlineLarge,
                 color = if (result.victory) BurnishedGold else CrimsonBanner
             )
@@ -1593,18 +1658,18 @@ fun BattleResultDialog(
                 Text("Engagement: ${result.enemyName}", style = MaterialTheme.typography.titleMedium, color = WarmParchment)
                 val killed = result.playerLossesKilled.values.sum()
                 val wounded = result.playerLossesWounded.values.sum()
-                Text("Enemies Defeated: ${result.allyKills}", style = MaterialTheme.typography.bodyMedium, color = ForestEmerald)
-                Text("Your Casualties: $killed Slain, $wounded Wounded", style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
+                Text("Enemies defeated: ${result.allyKills}", style = MaterialTheme.typography.bodyMedium, color = ForestEmerald)
+                Text("Your casualties: $killed slain, $wounded wounded", style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
                 if (result.victory) {
                     HorizontalDivider(color = IronBorder, modifier = Modifier.padding(vertical = 4.dp))
-                    Text("Spoils: +${result.lootGold} Denars", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+                    Text("Spoils: +${result.lootGold} denars", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
                     Text("Renown: +${result.renownGained}  •  Influence: +${result.influenceGained}", style = MaterialTheme.typography.labelMedium, color = PaleGold)
                     val prisonerCount = result.enemyCapturedPrisoners.sumOf { it.count }
                     if (prisonerCount > 0) {
-                        Text("Prisoners Captured: $prisonerCount", style = MaterialTheme.typography.labelMedium, color = FrostCyan)
+                        Text("Prisoners captured: $prisonerCount", style = MaterialTheme.typography.labelMedium, color = FrostCyan)
                     }
                     if (result.enemyCommanderEscaped) {
-                        Text("Enemy Commander escaped through the Retreat Zone!", style = MaterialTheme.typography.labelMedium, color = AmberTorch)
+                        Text("Enemy commander escaped through the retreat zone!", style = MaterialTheme.typography.labelMedium, color = AmberTorch)
                     }
                     Text("XP Earned: +${result.heroXpGained} Hero, +${result.troopXpGained} Troop", style = MaterialTheme.typography.labelMedium, color = WarmParchment)
                 }

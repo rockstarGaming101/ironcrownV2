@@ -14,15 +14,15 @@ import com.example.ui.theme.WarmParchment
 import kotlin.math.roundToInt
 
 val CALRADIA_REALM_TITLES: List<Triple<String, Float, Float>> = listOf(
-    Triple("VLANDIA", 585f, 955f),
-    Triple("STURGIA", 1540f, 210f),
-    Triple("BATTANIA", 1135f, 675f),
-    Triple("NORTHERN EMPIRE", 1915f, 595f),
-    Triple("WESTERN EMPIRE", 1335f, 1130f),
-    Triple("SOUTHERN EMPIRE", 2065f, 1185f),
-    Triple("KHUZAIT", 2890f, 620f),
-    Triple("ASERAI", 1910f, 1945f),
-    Triple("PERASSIC SEA", 1630f, 1575f)
+    Triple("Vlandia", 585f, 955f),
+    Triple("Sturgia", 1540f, 210f),
+    Triple("Battania", 1135f, 675f),
+    Triple("Northern empire", 1915f, 595f),
+    Triple("Western empire", 1335f, 1130f),
+    Triple("Southern empire", 2065f, 1185f),
+    Triple("Khuzait", 2890f, 620f),
+    Triple("Aserai", 1910f, 1945f),
+    Triple("Perassic sea", 1630f, 1575f)
 )
 
 class MapOverlayCache {
@@ -54,10 +54,10 @@ class MapOverlayCache {
         val measured = textMeasurer.measure(
             text = title,
             style = TextStyle(
-                color = if (title == "PERASSIC SEA") Color(0xFF7BB3CC).copy(alpha = 0.62f) else PaleGold.copy(alpha = 0.42f),
+                color = if (title == "Perassic sea") Color(0xFF7BB3CC).copy(alpha = 0.62f) else PaleGold.copy(alpha = 0.42f),
                 fontSize = 24.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 5.sp
+                letterSpacing = 2.sp
             )
         )
         realmCache[title] = measured
@@ -76,7 +76,7 @@ class MapOverlayCache {
             SettlementType.CASTLE -> 11f
             SettlementType.VILLAGE -> 10f
         }
-        val labelText = if (s.isUnderSiege) "${s.name} [SIEGE]" else s.name
+        val labelText = if (s.isUnderSiege) "${s.name} [siege]" else s.name
         val measured = textMeasurer.measure(
             text = labelText,
             style = TextStyle(

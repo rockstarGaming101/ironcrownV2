@@ -85,7 +85,7 @@ fun ProfessionWorkDialog(
                 SoundManager.playUiClick()
                 onDismiss()
             }) {
-                Text("Leave Guild", color = AgedScroll)
+                Text("Leave guild", color = AgedScroll)
             }
         }
     )
@@ -123,7 +123,7 @@ private fun BartenderMinigameBody(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Time: ${timeLeft}s", style = MaterialTheme.typography.labelLarge, color = if (timeLeft <= 4) CrimsonBanner else AmberTorch)
-            Text("Served: $servedCount  •  Tips: ${earnedTips}g", style = MaterialTheme.typography.labelLarge, color = ForestEmerald)
+            Text("Served: $servedCount  •  tips: ${earnedTips}g", style = MaterialTheme.typography.labelLarge, color = ForestEmerald)
         }
         Text(
             "Select the requested drink from the tap, then tap the matching patron table!",
@@ -205,7 +205,7 @@ private fun BartenderMinigameBody(
                 colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald, contentColor = WarmParchment),
                 modifier = Modifier.fillMaxWidth().testTag("collect_profession_pay_button")
             ) {
-                Text("Collect Shift Pay (+${totalGold}g, +$xp Charm XP)")
+                Text("Collect shift pay (+${totalGold}g, +$xp charm xp)")
             }
         }
     }
@@ -250,7 +250,7 @@ private fun VillageFarmerMinigameBody(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Sun Left: ${timeLeft}s", style = MaterialTheme.typography.labelLarge, color = if (timeLeft <= 4) CrimsonBanner else AmberTorch)
+            Text("Sun left: ${timeLeft}s", style = MaterialTheme.typography.labelLarge, color = if (timeLeft <= 4) CrimsonBanner else AmberTorch)
             Text("Bushels: $bushels", style = MaterialTheme.typography.labelLarge, color = ForestEmerald)
         }
         Text(
@@ -323,7 +323,7 @@ private fun VillageFarmerMinigameBody(
                 colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald, contentColor = WarmParchment),
                 modifier = Modifier.fillMaxWidth().testTag("collect_profession_pay_button")
             ) {
-                Text("Sell Harvest (+${earnedGold}g, +$xp Athletics XP)")
+                Text("Sell harvest (+${earnedGold}g, +$xp athletics xp)")
             }
         }
     }
@@ -355,7 +355,7 @@ private fun BlacksmithMinigameBody(
     val skillMult = 1f + smithingLevel * 0.006f
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Strikes: $strikesDone / $maxStrikes  •  Blade Quality: $forgeQuality%", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+        Text("Strikes: $strikesDone / $maxStrikes  •  blade quality: $forgeQuality%", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
         Text(lastHitMsg, style = MaterialTheme.typography.bodySmall, color = PaleGold)
 
         // Anvil Heat & Strike Sweet Spot Bar
@@ -412,7 +412,7 @@ private fun BlacksmithMinigameBody(
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner, contentColor = WarmParchment),
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("forge_strike_button")
             ) {
-                Text("STRIKE ANVIL!", fontWeight = FontWeight.Bold)
+                Text("Strike anvil!", fontWeight = FontWeight.Bold)
             }
         } else {
             val payout = ((110 + forgeQuality * 3) * skillMult * perkMult).roundToInt()
@@ -425,7 +425,7 @@ private fun BlacksmithMinigameBody(
                 colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald, contentColor = WarmParchment),
                 modifier = Modifier.fillMaxWidth().testTag("collect_profession_pay_button")
             ) {
-                Text("Sell Forged Spatha (+${payout}g, +$xp Smithing XP)")
+                Text("Sell forged spatha (+${payout}g, +$xp smithing xp)")
             }
         }
     }
@@ -457,7 +457,7 @@ private fun CargoHaulerBody(
             colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
             modifier = Modifier.fillMaxWidth().testTag("start_cargo_haul_button")
         ) {
-            Text("Accept Guild Freight Contract", fontWeight = FontWeight.Bold)
+            Text("Accept guild freight contract", fontWeight = FontWeight.Bold)
         }
     }
 }

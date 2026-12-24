@@ -30,7 +30,9 @@ object EconomyEngine {
         val cultureBonus = if (culture == CultureId.ASARAI) 0.08f else 0f
         val relationBonus = (relation * 0.002f).coerceIn(-0.10f, 0.10f)
         val multiplier = (0.86f + tradeBonus + cultureBonus + relationBonus).coerceIn(0.65f, 1.20f)
-        return (entry.price * multiplier).roundToInt().coerceAtLeast(5)
+        val rawSell = (entry.price * multiplier).roundToInt().coerceAtLeast(5)
+        val sameMarketBuy = calculateBuyPrice(entry, heroTradeSkill, culture, relation)
+        return rawSell.coerceAtMost((sameMarketBuy - 1).coerceAtLeast(5))
     }
 
     fun priceRatioTag(entry: MarketEntry): PriceTag {

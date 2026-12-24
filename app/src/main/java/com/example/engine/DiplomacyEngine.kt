@@ -15,18 +15,18 @@ enum class DiplomaticPactRequest(
     val label: String,
     val shortDescription: String
 ) {
-    NONE("Pure Barter", "Exchange Denars, tributes, or settlements without changing formal pacts."),
-    PEACE("Sign Peace Treaty", "End hostilities and establish a 14-day truce."),
-    NON_AGGRESSION("Non-Aggression Pact", "Pledge mutual non-aggression and raise realm trust."),
-    TRADE_PACT("Trade Agreement", "Open trade routes, boost caravan profits, and improve relations."),
-    ALLIANCE("Military Alliance", "Swear mutual defense and coordinate campaigns against foes."),
-    COALITION("Grand Coalition", "Unite realms in a supreme coalition against common enemies."),
-    VASSALIZE("Subjugate as Vassal", "Target kneels as your Vassal State, paying daily tribute and joining your wars."),
-    ANNEX_REALM("Confederate & Annex", "Absorb the entire realm—every fief, village, and lord—into your kingdom's banner."),
-    THREATEN_FIEF("Ultimatum: Cede Fief", "Coerce target into ceding demanded fiefs through dread, or start immediate war."),
-    THREATEN_VASSAL("Ultimatum: Kneel or Burn", "Force target to kneel as a vassal under threat of ruinous war."),
-    INCITE_WAR("Proxy: Incite War", "Persuade target realm to declare war against a third kingdom."),
-    BROKER_PEACE("Proxy: Broker Peace", "Mediate peace between target realm and a third kingdom.")
+    NONE("Pure barter", "Exchange Denars, tributes, or settlements without changing formal pacts."),
+    PEACE("Sign peace treaty", "End hostilities and establish a 14-day truce."),
+    NON_AGGRESSION("Non-aggression pact", "Pledge mutual non-aggression and raise realm trust."),
+    TRADE_PACT("Trade agreement", "Open trade routes, boost caravan profits, and improve relations."),
+    ALLIANCE("Military alliance", "Swear mutual defense and coordinate campaigns against foes."),
+    COALITION("Grand coalition", "Unite realms in a supreme coalition against common enemies."),
+    VASSALIZE("Subjugate as vassal", "Target kneels as your Vassal State, paying daily tribute and joining your wars."),
+    ANNEX_REALM("Confederate & annex", "Absorb the entire realm—every fief, village, and chief—into your kingdom's banner."),
+    THREATEN_FIEF("Ultimatum: cede fief", "Coerce target into ceding demanded fiefs through dread, or start immediate war."),
+    THREATEN_VASSAL("Ultimatum: kneel or burn", "Force target to kneel as a vassal under threat of ruinous war."),
+    INCITE_WAR("Proxy: incite war", "Persuade target realm to declare war against a third kingdom."),
+    BROKER_PEACE("Proxy: broker peace", "Mediate peace between target realm and a third kingdom.")
 }
 
 data class NegotiationDeal(
@@ -651,9 +651,11 @@ object DiplomacyEngine {
 
         // Prisoner Exchange: free up to offeredPrisonerCount captured lords belonging to targetFactionId
         var remainingCaptured = working.capturedLords
+        var actualFreedCaptives = 0
         if (deal.offeredPrisonerCount > 0) {
             val toFree = working.capturedLords.filter { it.factionId == targetFactionId }.take(deal.offeredPrisonerCount)
             if (toFree.isNotEmpty()) {
+                actualFreedCaptives = toFree.size
                 val freedIds = toFree.map { it.id }.toSet()
                 remainingCaptured = working.capturedLords.filterNot { it.id in freedIds }
                 logs.add(0, CampaignLogEntry(working.day, "PRISONER EXCHANGE: Freed ${toFree.joinToString { it.name }} back to ${target.name}!", LogCategory.POLITICS))
@@ -839,7 +841,7 @@ object DiplomacyEngine {
                 fameGain = 85
                 renownGain = 65
                 infGain = 35
-                summaryMsg = "CONFEDERATION! ${target.name} peacefully united into your kingdom ($absorbedSettlementCount territories & $absorbedLordsCount lords absorbed)!"
+                summaryMsg = "CONFEDERATION! ${target.name} peacefully united into your kingdom ($absorbedSettlementCount territories & $absorbedLordsCount chiefs absorbed)!"
             }
             DiplomaticPactRequest.THREATEN_FIEF -> {
                 fameGain = 25
@@ -884,7 +886,7 @@ object DiplomacyEngine {
 
         val relMap = working.clan.relationWithFactions.toMutableMap()
         val marriageRelBonus = if (deal.includeMarriagePact) 10 else 0
-        val prisonerRelBonus = deal.offeredPrisonerCount * 6
+        val prisonerRelBonus = actualFreedCaptives * 6
         val relDelta = (if (deal.pactRequest in setOf(DiplomaticPactRequest.THREATEN_FIEF, DiplomaticPactRequest.THREATEN_VASSAL)) -15 else 14) + marriageRelBonus + prisonerRelBonus
         relMap[targetFactionId] = ((relMap[targetFactionId] ?: 0) + relDelta).coerceIn(-100, 100)
 

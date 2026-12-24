@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -21,9 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.audio.SoundManager
@@ -38,19 +35,19 @@ fun LazyListScope.clanRolesAndFamilySection(
     onAssignClanRole: (ClanRole, String) -> Unit
 ) {
     item {
-        Text("CLAN ROLES (GAME OFFICERS)", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+        Text("Clan roles (game officers)", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
     }
 
     val candidates = buildList {
-        add("HERO" to campaign.hero.name)
-        campaign.clan.spouse?.let { add("SPOUSE" to "${it.name} (Spouse)") }
+        add("Hero" to campaign.hero.name)
+        campaign.clan.spouse?.let { add("Spouse" to "${it.name} (Spouse)") }
         campaign.clan.companionIds.forEach { cid ->
             WorldCatalog.findCommander(campaign, cid)?.let { add(cid to it.name) }
         }
     }
 
     items(ClanRole.entries, key = { it.name }) { role ->
-        val assigned = campaign.clan.clanRoles[role.name] ?: "HERO"
+        val assigned = campaign.clan.clanRoles[role.name] ?: "Hero"
         val rating = BannerlordProgressionEngine.clanRoleBonusRating(campaign, role)
         WarPanelCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -76,7 +73,7 @@ fun LazyListScope.clanRolesAndFamilySection(
     }
 
     item {
-        Text("DYNASTY & FAMILY LINEAGE", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+        Text("Dynasty & family lineage", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
     }
 
     item {
@@ -90,10 +87,12 @@ fun LazyListScope.clanRolesAndFamilySection(
                 )
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Image(
-                        painter = painterResource(id = cultureNpcPortraitRes(sp.culture, sp.isFemale, sp.age)),
+                    LowPolyPortrait(
+                        culture = sp.culture,
+                        isFemale = sp.isFemale,
+                        age = sp.age,
+                        seed = sp.name.hashCode(),
                         contentDescription = sp.name,
-                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(50.dp)
                             .clip(RoundedCornerShape(8.dp))
@@ -102,7 +101,7 @@ fun LazyListScope.clanRolesAndFamilySection(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Spouse: ${sp.name} (Age ${sp.age})", style = MaterialTheme.typography.titleMedium, color = PaleGold)
                         Text("${sp.culture.displayName} • Vigor ${sp.vigor} • Social ${sp.social}", style = MaterialTheme.typography.bodySmall, color = ForestEmerald)
-                        Text("Church Law: 1 Living Spouse Permitted", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
+                        Text("Church law: 1 living spouse permitted", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
                     }
                     Icon(Icons.Default.Favorite, contentDescription = "Married", tint = CrimsonBanner, modifier = Modifier.size(20.dp))
                 }
@@ -214,7 +213,7 @@ fun NoblesDirectoryTab(
     ) {
         item {
             WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                Text("NOBLES, COURTS & MARRIAGE ALLIANCES", style = MaterialTheme.typography.titleMedium, color = PaleGold)
+                Text("Nobles, courts & marriage alliances", style = MaterialTheme.typography.titleMedium, color = PaleGold)
                 Text(
                     "Nobles travel between field campaigns and Great Halls. Meet them inside a settlement's Great Hall or hail their host on the road to negotiate marriage, quests, or defection (wedded spouses can always speak in Household).",
                     style = MaterialTheme.typography.bodySmall,
@@ -226,7 +225,7 @@ fun NoblesDirectoryTab(
                         FilterChip(
                             selected = selectedFactionId == "ALL",
                             onClick = { SoundManager.playUiClick(); selectedFactionId = "ALL" },
-                            label = { Text("All Realms") }
+                            label = { Text("All realms") }
                         )
                     }
                     items(campaign.factions) { fac ->
@@ -241,7 +240,7 @@ fun NoblesDirectoryTab(
                 FilterChip(
                     selected = onlyMarriageEligible,
                     onClick = { SoundManager.playUiClick(); onlyMarriageEligible = !onlyMarriageEligible },
-                    label = { Text("Show Marriage Eligible Scions Only") }
+                    label = { Text("Show marriage eligible scions only") }
                 )
             }
         }
@@ -257,10 +256,9 @@ fun NoblesDirectoryTab(
             WarPanelCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Image(
-                            painter = painterResource(id = noblePortraitRes(noble)),
-                            contentDescription = noble.name,
-                            contentScale = ContentScale.Crop,
+                        LowPolyNoblePortrait(
+                            noble = noble,
+                            bannerColorHex = fac?.colorHex,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -289,23 +287,23 @@ fun NoblesDirectoryTab(
                         }
                         if (noble.spouseNobleId == "PLAYER_HERO") {
                             Badge(containerColor = ForestEmerald) {
-                                Text("YOUR SPOUSE", color = WarmParchment, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                Text("Your spouse", color = WarmParchment, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                             }
                         } else if (noble.isRuler) {
                             Badge(containerColor = BurnishedGold) {
-                                Text("RULER", color = ObsidianNight, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                Text("Ruler", color = ObsidianNight, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                             }
                         } else if (noble.spouseNobleId != null) {
                             Badge(containerColor = IronBorder) {
-                                Text("MARRIED", color = AgedScroll, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                Text("Married", color = AgedScroll, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                             }
                         } else if (noble.isWidowed) {
                             Badge(containerColor = RoyalBlue) {
-                                Text("WIDOWED", color = WarmParchment, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                Text("Widowed", color = WarmParchment, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                             }
                         } else if (noble.age >= 18) {
                             Badge(containerColor = CrimsonBanner) {
-                                Text("UNWED", color = WarmParchment, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                Text("Unwed", color = WarmParchment, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                             }
                         }
                     }
@@ -347,7 +345,7 @@ fun NoblesDirectoryTab(
                             colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue, contentColor = WarmParchment),
                             modifier = Modifier.testTag("talk_noble_${noble.id}")
                         ) {
-                            Text("Speak With Spouse", style = MaterialTheme.typography.labelSmall)
+                            Text("Speak with spouse", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -375,7 +373,7 @@ fun RoyalElectionDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.HowToVote, contentDescription = null, tint = BurnishedGold)
-                Text("Royal Succession: ${election.factionName}")
+                Text("Royal succession: ${election.factionName}")
             }
         },
         text = {
@@ -396,14 +394,14 @@ fun RoyalElectionDialog(
                     ) {
                         Row(modifier = Modifier.padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column {
-                                Text(if (cand.isPlayer) "${cand.name} (YOU)" else cand.name, style = MaterialTheme.typography.titleSmall, color = PaleGold)
+                                Text(if (cand.isPlayer) "${cand.name} (you)" else cand.name, style = MaterialTheme.typography.titleSmall, color = PaleGold)
                                 Text(cand.clanName, style = MaterialTheme.typography.bodySmall, color = AgedScroll)
                             }
-                            Text("${cand.baseSupportVotes} Base Votes", style = MaterialTheme.typography.labelMedium, color = FrostCyan)
+                            Text("${cand.baseSupportVotes} base votes", style = MaterialTheme.typography.labelMedium, color = FrostCyan)
                         }
                     }
                 }
-                Text("Influence Campaigning: $influenceToSpend / $playerInfluence available", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+                Text("Influence campaigning: $influenceToSpend / $playerInfluence available", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0, 30, 60, 90).forEach { amt ->
                         FilterChip(
@@ -425,7 +423,7 @@ fun RoyalElectionDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
                 modifier = Modifier.testTag("cast_royal_vote_button")
             ) {
-                Text("Cast Royal Vote")
+                Text("Cast royal vote")
             }
         }
     )
@@ -456,13 +454,13 @@ fun HeirSuccessionDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    campaign.hero.deathReason ?: "Your warlord's chronicle has come to an end.",
+                    campaign.hero.deathReason ?: "Your warchief's chronicle has come to an end.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = PaleGold
                 )
                 Text("Choose an Heir to inherit ${campaign.clan.clanName} and continue your dynasty:", style = MaterialTheme.typography.bodySmall, color = AgedScroll)
                 if (heirs.isEmpty()) {
-                    Text("Your cousin Alden II will step forward to preserve the clan's banner.", style = MaterialTheme.typography.bodySmall, color = BurnishedGold)
+                    Text("Your cousin alden ii will step forward to preserve the clan's banner.", style = MaterialTheme.typography.bodySmall, color = BurnishedGold)
                 } else {
                     heirs.forEach { heir ->
                         val active = heir.id == selectedHeirId
@@ -475,7 +473,7 @@ fun HeirSuccessionDialog(
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
                                 Text("${heir.name} (${heir.relation}, Age ${heir.age.coerceAtLeast(18)})", style = MaterialTheme.typography.titleSmall, color = PaleGold)
-                                Text("VIG ${heir.vigor} • SOC ${heir.social} • ${heir.culture.displayName}", style = MaterialTheme.typography.bodySmall, color = FrostCyan)
+                                Text("Vig ${heir.vigor} • soc ${heir.social} • ${heir.culture.displayName}", style = MaterialTheme.typography.bodySmall, color = FrostCyan)
                             }
                         }
                     }
@@ -491,7 +489,7 @@ fun HeirSuccessionDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
                 modifier = Modifier.testTag("continue_as_heir_button")
             ) {
-                Text("Inherit & Continue Campaign")
+                Text("Inherit & continue campaign")
             }
         }
     )

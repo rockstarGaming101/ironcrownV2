@@ -46,6 +46,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.audio.SoundManager
 import com.example.model.*
+import com.example.ui.components.TacticalStrategyMap2D
 import com.example.ui.render3d.BattleGLSurfaceView
 import com.example.ui.render3d.BattleRenderSnapshot
 import com.example.ui.render3d.WorldMath
@@ -113,6 +114,7 @@ fun BattleScreen(
         mutableStateOf(Offset(battle.arenaWidth * 0.5f, battle.arenaHeight * 0.5f))
     }
     val hero = battle.heroUnit
+    var showTacticalMap2D by remember(battle.battleType, battle.enemyName) { mutableStateOf(false) }
     var camYawRad by remember(battle.battleType) {
         val f = hero?.facingAngle ?: if (battle.battleType == BattleType.SIEGE_DEFENSE) PI.toFloat() * 0.5f else -PI.toFloat() * 0.5f
         mutableFloatStateOf(atan2(-cos(f), -sin(f)))
@@ -144,11 +146,16 @@ fun BattleScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var glSurfaceRef by remember { mutableStateOf<BattleGLSurfaceView?>(null) }
 
-    DisposableEffect(lifecycleOwner, glSurfaceRef) {
+    DisposableEffect(lifecycleOwner, glSurfaceRef, showTacticalMap2D) {
         val view = glSurfaceRef
+        if (showTacticalMap2D) {
+            view?.onPause()
+        } else {
+            view?.onResume()
+        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> view?.onResume()
+                Lifecycle.Event.ON_RESUME -> if (!showTacticalMap2D) view?.onResume()
                 Lifecycle.Event.ON_PAUSE -> view?.onPause()
                 else -> {}
             }
@@ -270,13 +277,29 @@ fun BattleScreen(
                                         )
                                     }
                                     if (battle.rallyActiveTimer > 0f) {
-                                        Text("RALLY!", style = MaterialTheme.typography.labelSmall, color = BurnishedGold, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                        Text("Rally!", style = MaterialTheme.typography.labelSmall, color = BurnishedGold, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                    }
+                                    if (battle.battleType == BattleType.FIELD_BATTLE || battle.battleType == BattleType.BANDIT_AMBUSH) {
+                                        Surface(
+                                            shape = RoundedCornerShape(4.dp),
+                                            color = ObsidianNight.copy(alpha = 0.65f),
+                                            border = BorderStroke(0.8.dp, PaleGold.copy(alpha = 0.4f))
+                                        ) {
+                                            Text(
+                                                battle.biome.displayName,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = AgedScroll,
+                                                fontSize = 9.sp,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
 
-                        // Right: Pause, Overview, Speed, Retreat
+                        // Right: Pause/Resume, 3D <-> 2D Tactical Map Switch, 3D Cam, Speed, Retreat
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (battle.isDeploymentPhase) {
                                 Surface(
@@ -285,36 +308,40 @@ fun BattleScreen(
                                     border = BorderStroke(1.dp, BurnishedGold)
                                 ) {
                                     Text(
-                                        "SETUP",
+                                        "Setup",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = BurnishedGold,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
                                     )
                                 }
-                            } else {
+                            } else if (battle.battleType != BattleType.TOURNAMENT) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
                                     color = if (battle.isPaused) BurnishedGold else SmokedBronze,
-                                    border = BorderStroke(1.dp, if (battle.isPaused) PaleGold else IronBorder),
+                                    border = BorderStroke(1.2.dp, if (battle.isPaused) PaleGold else BurnishedGold.copy(alpha = 0.7f)),
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(6.dp))
-                                        .clickable { onTogglePause() }
+                                        .clickable {
+                                            SoundManager.playUiClick()
+                                            onTogglePause()
+                                        }
                                         .testTag("battle_pause_button")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
                                         Icon(
                                             if (battle.isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
                                             contentDescription = if (battle.isPaused) "Resume Battle" else "Pause Battle",
                                             tint = if (battle.isPaused) ObsidianNight else PaleGold,
-                                            modifier = Modifier.size(14.dp)
+                                            modifier = Modifier.size(15.dp)
                                         )
                                         Text(
-                                            if (battle.isPaused) "Play" else "Pause",
+                                            if (battle.isPaused) "Resume" else "Pause",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (battle.isPaused) ObsidianNight else PaleGold,
                                             fontWeight = FontWeight.Bold
@@ -324,24 +351,59 @@ fun BattleScreen(
                             }
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = if (battle.tacticalOverview) RoyalBlue else SmokedBronze,
-                                border = BorderStroke(1.dp, IronBorder),
+                                color = if (showTacticalMap2D) ForestEmerald else RoyalBlue,
+                                border = BorderStroke(1.2.dp, PaleGold.copy(alpha = 0.85f)),
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(6.dp))
                                     .clickable {
-                                        SoundManager.playUiClick()
-                                        overviewTarget = Offset(battle.arenaWidth * 0.5f, battle.arenaHeight * 0.5f)
-                                        onToggleOverview()
+                                        SoundManager.playTabSwitch()
+                                        showTacticalMap2D = !showTacticalMap2D
                                     }
-                                    .testTag("toggle_overview_button")
+                                    .testTag("toggle_tactical_map_2d_button")
                             ) {
-                                Text(
-                                    if (battle.tacticalOverview) "Hero" else "Map",
-                                    color = FrostCyan,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        if (showTacticalMap2D) Icons.Default.ViewInAr else Icons.Default.Map,
+                                        contentDescription = if (showTacticalMap2D) "Switch to 3D Battle" else "Switch to 2D Strategy Map",
+                                        tint = PaleGold,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        if (showTacticalMap2D) "3D View" else "2D Map",
+                                        color = PaleGold,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            if (!showTacticalMap2D) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (battle.tacticalOverview) RoyalBlue else SmokedBronze,
+                                    border = BorderStroke(1.dp, IronBorder),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            SoundManager.playUiClick()
+                                            overviewTarget = Offset(battle.arenaWidth * 0.5f, battle.arenaHeight * 0.5f)
+                                            onToggleOverview()
+                                        }
+                                        .testTag("toggle_overview_button")
+                                ) {
+                                    Text(
+                                        if (battle.tacticalOverview) "Hero" else "Aerial",
+                                        color = FrostCyan,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+                                    )
+                                }
                             }
                             if (!battle.isDeploymentPhase) {
                                 Surface(
@@ -349,6 +411,7 @@ fun BattleScreen(
                                     color = SmokedBronze,
                                     border = BorderStroke(1.dp, IronBorder),
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(6.dp))
                                         .clickable {
                                             SoundManager.playUiClick()
@@ -369,6 +432,7 @@ fun BattleScreen(
                                 color = ObsidianNight.copy(alpha = 0.7f),
                                 border = BorderStroke(1.dp, CrimsonBanner.copy(alpha = 0.65f)),
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(6.dp))
                                     .clickable {
                                         SoundManager.playUiClick()
@@ -384,6 +448,84 @@ fun BattleScreen(
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
                                 )
                             }
+                        }
+                    }
+                    battle.siegeGate?.let { gate ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = if (gate.anyWallAccess) CrimsonBanner.copy(alpha = 0.85f) else BurnishedGold.copy(alpha = 0.25f),
+                                border = BorderStroke(0.8.dp, if (gate.anyWallAccess) PaleGold else BurnishedGold)
+                            ) {
+                                Text(
+                                    gate.phaseLabel,
+                                    color = if (gate.anyWallAccess) WarmParchment else PaleGold,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                            Text(
+                                if (gate.isBreached) "Gate breached" else "Gate ${(gate.hp / gate.maxHp * 100f).toInt()}%",
+                                color = if (gate.isBreached) CrimsonBanner else PaleGold,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            Text(
+                                if (!gate.ramAlive) "Ram LOST"
+                                else if (gate.ramDocked) "Ram SLAMMING"
+                                else "Ram ${(gate.batteringRamProgress * 100f).toInt()}%",
+                                color = if (gate.ramDocked) BurnishedGold else if (gate.ramAlive) AgedScroll else CrimsonBanner,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                if (gate.leftTowerHp <= 0f) "W-Twr LOST"
+                                else if (gate.leftTowerDeployed) "W-Twr UP"
+                                else "W-Twr ${(gate.leftTowerProgress * 100f).toInt()}%",
+                                color = if (gate.leftTowerDeployed) ForestEmerald else if (gate.leftTowerHp > 0f) AgedScroll else CrimsonBanner,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                if (gate.rightTowerHp <= 0f) "E-Twr LOST"
+                                else if (gate.rightTowerDeployed) "E-Twr UP"
+                                else "E-Twr ${(gate.rightTowerProgress * 100f).toInt()}%",
+                                color = if (gate.rightTowerDeployed) ForestEmerald else if (gate.rightTowerHp > 0f) AgedScroll else CrimsonBanner,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.weight(1f))
+                            val kPct = (((gate.keepCaptureProgress + 1f) * 0.5f) * 100f).toInt().coerceIn(0, 100)
+                            Text(
+                                "Keep $kPct%",
+                                color = if (kPct > 50) FrostCyan else PaleGold,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            LinearProgressIndicator(
+                                progress = { ((gate.keepCaptureProgress + 1f) * 0.5f).coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .width(56.dp)
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(3.dp)),
+                                color = FrostCyan,
+                                trackColor = CrimsonBanner.copy(alpha = 0.7f)
+                            )
                         }
                     }
                 }
@@ -687,7 +829,7 @@ fun BattleScreen(
                     // Projected Siege Gate HP bar
                     battle.siegeGate?.let { gate ->
                         if (!gate.isBreached) {
-                            val gy = WorldMath.battleTerrainHeight(battle.battleType, gate.x, gate.y, battle.arenaWidth, battle.arenaHeight) + 52f
+                            val gy = WorldMath.battleTerrainHeight(battle.battleType, gate.x, gate.y, battle.arenaWidth, battle.arenaHeight, battle.biome, battle.terrainSeed) + 52f
                             if (WorldMath.projectWorldToScreenOut(gate.x, gy, gate.y, scratchVp, size.width, size.height, projIn, projOut, projScreen)) {
                                 val sx = projScreen[0]
                                 val sy = projScreen[1]
@@ -712,7 +854,7 @@ fun BattleScreen(
                     if (!followHeroCamera && userZoom >= 0.65f) {
                         for (u in battle.units) {
                             if (!u.alive || u.hp >= u.maxHp - 0.5f) continue
-                            val headY = WorldMath.battleTerrainHeight(battle.battleType, u.x, u.y, battle.arenaWidth, battle.arenaHeight) +
+                            val headY = WorldMath.battleTerrainHeight(battle.battleType, u.x, u.y, battle.arenaWidth, battle.arenaHeight, battle.biome, battle.terrainSeed) +
                                 (if (u.isMounted) 28f else 20f)
                             if (WorldMath.projectWorldToScreenOut(u.x, headY, u.y, scratchVp, size.width, size.height, projIn, projOut, projScreen)) {
                                 val sx = projScreen[0]
@@ -738,7 +880,7 @@ fun BattleScreen(
                     for (dp in battle.damagePops) {
                         val alpha = (dp.life / 0.85f).coerceIn(0f, 1f)
                         val rise = (0.85f - dp.life).coerceIn(0f, 0.85f) * 26f
-                        val py = WorldMath.battleTerrainHeight(battle.battleType, dp.x, dp.y, battle.arenaWidth, battle.arenaHeight) + 26f + rise
+                        val py = WorldMath.battleTerrainHeight(battle.battleType, dp.x, dp.y, battle.arenaWidth, battle.arenaHeight, battle.biome, battle.terrainSeed) + 26f + rise
                         if (WorldMath.projectWorldToScreenOut(dp.x, py, dp.y, scratchVp, size.width, size.height, projIn, projOut, projScreen)) {
                             val sx = projScreen[0]
                             val sy = projScreen[1]
@@ -761,42 +903,53 @@ fun BattleScreen(
                     }
                 }
 
-                // Fixed Battle Camera Mode & 3D Orbit Pill (Top-Left of Arena)
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = ObsidianNight.copy(alpha = 0.78f),
-                    border = BorderStroke(1.dp, IronBorder),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                if (showTacticalMap2D) {
+                    TacticalStrategyMap2D(
+                        battle = battle,
+                        onSelectFormation = onSelectFormation,
+                        onIssueMoveTarget = onTapBattlefield,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                // Fixed Battle Camera Mode & 3D Orbit Pill (Top-Left of 3D Arena)
+                if (!showTacticalMap2D) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = ObsidianNight.copy(alpha = 0.78f),
+                        border = BorderStroke(1.dp, IronBorder),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
                     ) {
-                        Text(
-                            text = if (battle.tacticalOverview) "TACTICS VIEW" else "COMBAT VIEW",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (battle.tacticalOverview) FrostCyan else PaleGold,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clickable {
-                                    SoundManager.playUiClick()
-                                    val f = hero?.facingAngle ?: if (battle.battleType == BattleType.SIEGE_DEFENSE) PI.toFloat() * 0.5f else -PI.toFloat() * 0.5f
-                                    camYawRad = atan2(-cos(f), -sin(f))
-                                    overviewTarget = Offset(battle.arenaWidth * 0.5f, battle.arenaHeight * 0.5f)
-                                }
-                                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
-                        )
-                        IconButton(
-                            onClick = {
-                                SoundManager.playUiClick()
-                                camYawRad = (camYawRad + 0.55f) % (2f * PI.toFloat())
-                            },
-                            modifier = Modifier.testTag("battle_rotate_3d_button")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Orbit 3D Camera", tint = BurnishedGold, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = if (battle.tacticalOverview) "Aerial 3d" else "Combat 3d",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (battle.tacticalOverview) FrostCyan else PaleGold,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clickable {
+                                        SoundManager.playUiClick()
+                                        val f = hero?.facingAngle ?: if (battle.battleType == BattleType.SIEGE_DEFENSE) PI.toFloat() * 0.5f else -PI.toFloat() * 0.5f
+                                        camYawRad = atan2(-cos(f), -sin(f))
+                                        overviewTarget = Offset(battle.arenaWidth * 0.5f, battle.arenaHeight * 0.5f)
+                                    }
+                                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+                            )
+                            IconButton(
+                                onClick = {
+                                    SoundManager.playUiClick()
+                                    camYawRad = (camYawRad + 0.55f) % (2f * PI.toFloat())
+                                },
+                                modifier = Modifier.testTag("battle_rotate_3d_button")
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = "Orbit 3D Camera", tint = BurnishedGold, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }
@@ -914,7 +1067,7 @@ fun BattleScreen(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                 border = BorderStroke(1.dp, AgedScroll)
                             ) {
-                                Text("Skip Setup", color = AgedScroll, fontWeight = FontWeight.SemiBold)
+                                Text("Skip setup", color = AgedScroll, fontWeight = FontWeight.SemiBold)
                             }
                             Button(
                                 onClick = {
@@ -930,11 +1083,11 @@ fun BattleScreen(
                             ) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Begin Battle!", fontWeight = FontWeight.Bold)
+                                Text("Begin battle!", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
-                } else {
+                } else if (!showTacticalMap2D) {
                     // Virtual Thumbstick (Bottom-Left) + Combat Controls (Bottom-Right)
                     Row(
                         modifier = Modifier
@@ -991,7 +1144,7 @@ fun BattleScreen(
                             ) {
                                 if (specialReady) {
                                     Text(
-                                        if (isBowReady) "PIERCE" else "SHOVE",
+                                        if (isBowReady) "Pierce" else "Shove",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = ObsidianNight,
                                         fontWeight = FontWeight.ExtraBold
@@ -1034,12 +1187,49 @@ fun BattleScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    if (isBowReady) "SHOOT" else "STRIKE",
+                                    if (isBowReady) "Shoot" else "Strike",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = PaleGold,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
+                        }
+                    }
+                } else {
+                    val rallyReady = battle.rallyCooldown <= 0f
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = if (rallyReady) AmberTorch.copy(alpha = 0.94f) else SmokedBronze.copy(alpha = 0.85f),
+                        border = BorderStroke(1.5.dp, if (rallyReady) PaleGold else IronBorder),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(24.dp))
+                            .clickable(enabled = rallyReady) {
+                                SoundManager.playWarHorn()
+                                onRally()
+                            }
+                            .testTag("map2d_rally_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Campaign,
+                                contentDescription = "Sound Rally War Horn",
+                                tint = if (rallyReady) ObsidianNight else AgedScroll,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                if (rallyReady) "War horn" else "${battle.rallyCooldown.toInt()}s",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (rallyReady) ObsidianNight else AgedScroll,
+                                fontWeight = FontWeight.ExtraBold
+                            )
                         }
                     }
                 }

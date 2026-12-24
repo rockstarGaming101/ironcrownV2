@@ -1,8 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/ic_ironcrown_emblem_1796779682805"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer faceted gold shield rim -->
+    <path
+        android:fillColor="#F0C65B"
+        android:pathData="M54,20L24,27L28,60L54,88Z" />
+    <path
+        android:fillColor="#B38629"
+        android:pathData="M54,20L84,27L80,60L54,88Z" />
+    <!-- Inner crimson heraldic field -->
+    <path
+        android:fillColor="#D1403B"
+        android:pathData="M54,26L31,32L34,58L54,80Z" />
+    <path
+        android:fillColor="#942622"
+        android:pathData="M54,26L77,32L74,58L54,80Z" />
+    <!-- Faceted crown emblem -->
+    <path
+        android:fillColor="#FFE082"
+        android:pathData="M39,60L37,42L47,51L54,37L54,60Z" />
+    <path
+        android:fillColor="#D4A238"
+        android:pathData="M54,37L61,51L71,42L69,60L54,60Z" />
+    <path
+        android:fillColor="#FFF3C4"
+        android:pathData="M39,60L54,60L54,65L41,65Z" />
+    <path
+        android:fillColor="#B88422"
+        android:pathData="M54,60L69,60L67,65L54,65Z" />
+</vector>

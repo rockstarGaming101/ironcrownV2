@@ -18,11 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import com.example.R
 import com.example.audio.SoundManager
 import com.example.data.WorldCatalog
 import com.example.engine.CampaignEngine
@@ -261,7 +257,7 @@ private fun PartyRosterTab(
                 ) {
                     Column {
                         Text("Warband: $size / $limit", style = MaterialTheme.typography.titleMedium, color = PaleGold)
-                        Text("Daily Wages: ${wages}g/day", style = MaterialTheme.typography.bodyMedium, color = BurnishedGold)
+                        Text("Daily wages: ${wages}g/day", style = MaterialTheme.typography.bodyMedium, color = BurnishedGold)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text("Morale: ${campaign.playerMorale}%", style = MaterialTheme.typography.titleMedium, color = AmberTorch)
@@ -272,7 +268,7 @@ private fun PartyRosterTab(
         }
 
         item {
-            Text("TROOP ROSTER & PROMOTIONS", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+            Text("Troop roster & promotions", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
         }
 
         items(campaign.playerTroops, key = { it.troopId }) { stack ->
@@ -344,7 +340,7 @@ private fun PartyRosterTab(
             item {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "PRISONERS (${CampaignEngine.totalPrisonerSize(campaign.playerPrisoners)}/${CampaignEngine.maxPrisonerLimit(campaign)})",
+                    "Prisoners (${CampaignEngine.totalPrisonerSize(campaign.playerPrisoners)}/${CampaignEngine.maxPrisonerLimit(campaign)})",
                     style = MaterialTheme.typography.labelLarge,
                     color = CrimsonBanner
                 )
@@ -364,7 +360,7 @@ private fun PartyRosterTab(
                             },
                             enabled = size < limit
                         ) {
-                            Text("Recruit (-2 Morale)", color = BurnishedGold)
+                            Text("Recruit (-2 morale)", color = BurnishedGold)
                         }
                     }
                 }
@@ -426,7 +422,7 @@ private fun ClanAndFiefsTab(
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier = Modifier.testTag("clan_customize_banner_button")
                     ) {
-                        Text("Edit Banner", color = BurnishedGold, style = MaterialTheme.typography.labelSmall)
+                        Text("Edit banner", color = BurnishedGold, style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -449,7 +445,7 @@ private fun ClanAndFiefsTab(
                         colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
                         modifier = Modifier.fillMaxWidth().testTag("clan_establish_button")
                     ) {
-                        Text("Establish Clan Banner (Tier 1)", fontWeight = FontWeight.Bold)
+                        Text("Establish clan banner (tier 1)", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -457,19 +453,19 @@ private fun ClanAndFiefsTab(
 
         item {
             WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
-                Text("CLAN & REALM TREASURIES", style = MaterialTheme.typography.titleMedium, color = PaleGold)
+                Text("Clan & realm treasuries", style = MaterialTheme.typography.titleMedium, color = PaleGold)
                 Spacer(Modifier.height(6.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
-                        Text("Personal Purse", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
+                        Text("Personal purse", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
                         Text("${campaign.playerGold}g", style = MaterialTheme.typography.titleSmall, color = WarmParchment, fontWeight = FontWeight.Bold)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Clan Treasury", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
+                        Text("Clan treasury", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
                         Text("${campaign.clan.clanTreasury}g", style = MaterialTheme.typography.titleSmall, color = BurnishedGold, fontWeight = FontWeight.Bold)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(myFac?.name?.split(" ")?.first() ?: "Realm Coffers", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
+                        Text(myFac?.name?.split(" ")?.first() ?: "Realm coffers", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
                         Text(
                             if (myFac != null) "${myFac.treasury}g" else "None",
                             style = MaterialTheme.typography.titleSmall,
@@ -521,7 +517,7 @@ private fun ClanAndFiefsTab(
                                 onClick = { onAllocateTreasuryStipend(cmdParty.id, 400) },
                                 enabled = campaign.clan.clanTreasury >= 400
                             ) {
-                                Text("Fund +400g Army", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
+                                Text("Fund +400g army", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
                             }
                         }
                     }
@@ -543,7 +539,7 @@ private fun ClanAndFiefsTab(
         )
 
         item {
-            Text("TRADE CARAVANS (${campaign.clan.caravans.count { it.isActive }}/${1 + campaign.clan.tier})", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
+            Text("Trade caravans (${campaign.clan.caravans.count { it.isActive }}/${1 + campaign.clan.tier})", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
         }
         if (campaign.clan.caravans.none { it.isActive }) {
             item {
@@ -586,7 +582,7 @@ private fun ClanAndFiefsTab(
         }
 
         item {
-            Text("WORKSHOPS (${campaign.clan.workshops.size}/${1 + campaign.clan.tier})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+            Text("Workshops (${campaign.clan.workshops.size}/${1 + campaign.clan.tier})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
         }
         if (campaign.clan.workshops.isEmpty()) {
             item {
@@ -609,12 +605,12 @@ private fun ClanAndFiefsTab(
         }
 
         item {
-            Text("OWNED FIEFS (${ownedFiefs.size})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
+            Text("Owned fiefs (${ownedFiefs.size})", style = MaterialTheme.typography.labelLarge, color = BurnishedGold)
         }
         if (ownedFiefs.isEmpty()) {
             item {
                 WarPanelCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("Capture a Castle or Town by Siege to claim your first fief!", color = AgedScroll)
+                    Text("Capture a castle or town by siege to claim your first fief!", color = AgedScroll)
                 }
             }
         } else {
@@ -648,7 +644,7 @@ private fun ClanAndFiefsTab(
                     )
                     if (canGrantFief && fief.type != SettlementType.VILLAGE) {
                         Spacer(Modifier.height(6.dp))
-                        Text("Elevate Companion to Vassal Warchief (+30 Renown, +25 Inf):", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
+                        Text("Elevate companion to vassal warchief (+30 renown, +25 inf):", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
                         Spacer(Modifier.height(4.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             campaign.clan.companionIds.take(3).forEach { cid ->
@@ -670,7 +666,7 @@ private fun ClanAndFiefsTab(
 
         if (campaign.activeQuests.isNotEmpty()) {
             item {
-                Text("ACTIVE CONTRACTS", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
+                Text("Active contracts", style = MaterialTheme.typography.labelLarge, color = FrostCyan)
             }
             items(campaign.activeQuests, key = { it.id }) { q ->
                 WarPanelCard(modifier = Modifier.fillMaxWidth()) {

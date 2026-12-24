@@ -773,7 +773,7 @@ object LegacyAndPoliticsEngine {
             atWar ->
                 "\"Our realms cross blades upon the field, ${state.hero.name}. Speak swiftly before we meet beneath raised lances.\""
             executedAny && noble.personality == NoblePersonality.UPSTANDING ->
-                "\"Men whisper of lords put to the headsman's block by your order (${state.dread} Dread). An honorable knight wins realms without staining oaths.\""
+                "\"Men whisper of chiefs put to the headsman's block by your order (${state.dread} Dread). An honorable knight wins realms without staining oaths.\""
             state.clan.diplomaticCredibility < 40 ->
                 "\"Envoys warn that your word bends like dry reeds (${state.clan.diplomaticCredibility}/100 Credibility). Prove your faith in deeds, not ink.\""
             state.hero.fame < 65 && !state.clan.clanFounded ->
@@ -783,7 +783,7 @@ object LegacyAndPoliticsEngine {
             state.hero.fame >= 250 && noble.personality == NoblePersonality.MARTIAL ->
                 "\"Bards sing of your victories across the marches! A commander of ${state.hero.fame} Fame earns respect in any Great Hall.\""
             state.dread >= 30 && noble.personality == NoblePersonality.CRUEL ->
-                "\"Smart folk stay clear of a warlord feared as you are. Strength speaks louder than council parchment.\""
+                "\"Smart folk stay clear of a warchief feared as you are. Strength speaks louder than council parchment.\""
             else ->
                 "\"Your house grows steadier by the season (${state.clan.renown} Renown). Let time and silver show whether ${state.clan.clanName} stands the storm.\""
         }
@@ -802,7 +802,7 @@ object LegacyAndPoliticsEngine {
         }
         return when {
             noble.loyaltyToRuler < 35 || exh >= 55 ->
-                "\"${rulerName} drives our banners into ruin—${exh}% war exhaustion and empty granaries! A wise lord keeps one eye on other thrones.\""
+                "\"${rulerName} drives our banners into ruin—${exh}% war exhaustion and empty granaries! A wise chief keeps one eye on other thrones.\""
             noble.loyaltyToRuler >= 80 ->
                 "\"Long may ${rulerName} reign over ${fac?.name ?: "our realm"}. My sword and levies remain sworn to the throne.\""
             warsCount >= 2 ->
@@ -826,7 +826,7 @@ object LegacyAndPoliticsEngine {
         val infCost = 25
         val blocker = when {
             state.clan.allegianceType != AllegianceType.RULER || myFacId == null ->
-                "Proclaim your own Kingdom first before persuading lords to swear fealty."
+                "Proclaim your own Kingdom first before persuading chiefs to swear fealty."
             noble.factionId == myFacId ->
                 "${noble.name} already serves your crown."
             noble.isRuler ->
@@ -1366,7 +1366,7 @@ object LegacyAndPoliticsEngine {
         }
 
         val msg = if (winner.isPlayer) {
-            "HAIL SOVEREIGN ${winner.name.uppercase()}! Elected ruler of ${election.factionName}!"
+            "Hail sovereign ${winner.name}! Elected ruler of ${election.factionName}!"
         } else {
             "${winner.name} won the royal council vote (${winnerPair.second} votes) to rule ${election.factionName}."
         }
@@ -1779,7 +1779,7 @@ object LegacyAndPoliticsEngine {
         }
 
         val msg = when (orderType) {
-            StrategicOrderType.NONE -> "Released realm lords to autonomous frontier patrols."
+            StrategicOrderType.NONE -> "Released realm chiefs to autonomous frontier patrols."
             StrategicOrderType.ATTACK_SETTLEMENT -> "War Directive: Ordered $redirected warband(s) to besiege $label!"
             StrategicOrderType.DEFEND_SETTLEMENT -> "Defense Directive: Ordered $redirected warband(s) to defend $label!"
             StrategicOrderType.RALLY_POINT -> "Muster Directive: Summoned $redirected warband(s) to rally at $label!"

@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -17,9 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.audio.SoundManager
@@ -101,7 +98,7 @@ fun NpcConversationDialog(
     val validSubjects = remember(campaign.hero, campaign.clan.spouse, adultChildren, noble.isFemale) {
         buildList {
             if (campaign.clan.spouse == null && campaign.hero.isFemale != noble.isFemale) {
-                add("HERO" to "${campaign.hero.name} (Self)")
+                add("Hero" to "${campaign.hero.name} (Self)")
             }
             adultChildren
                 .filter { it.isFemale != noble.isFemale }
@@ -111,7 +108,7 @@ fun NpcConversationDialog(
         }
     }
     var selectedSubjectId by remember(nobleId, validSubjects) {
-        mutableStateOf(validSubjects.firstOrNull()?.first ?: "HERO")
+        mutableStateOf(validSubjects.firstOrNull()?.first ?: "Hero")
     }
     var transferMode by remember(nobleId) {
         mutableStateOf(MarriageTransferMode.JOIN_PLAYER_CLAN)
@@ -128,10 +125,9 @@ fun NpcConversationDialog(
         textContentColor = WarmParchment,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Image(
-                    painter = painterResource(id = noblePortraitRes(noble)),
-                    contentDescription = noble.name,
-                    contentScale = ContentScale.Crop,
+                LowPolyNoblePortrait(
+                    noble = noble,
+                    bannerColorHex = fac?.colorHex,
                     modifier = Modifier
                         .size(54.dp)
                         .clip(RoundedCornerShape(10.dp))
@@ -290,7 +286,7 @@ fun NpcConversationDialog(
                                     },
                                     modifier = Modifier.fillMaxWidth().testTag("npc_ask_dragon_banner")
                                 ) {
-                                    Text("What do you know of the Battle of Pendraic?", color = BurnishedGold, style = MaterialTheme.typography.labelSmall)
+                                    Text("What do you know of the battle of pendraic?", color = BurnishedGold, style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                             if (isPlayerSpouse) {
@@ -310,7 +306,7 @@ fun NpcConversationDialog(
                             }
                         }
 
-                        Text("Bestow Denars to earn Favor (+Favor helps Politics & Marriage):", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
+                        Text("Bestow denars to earn favor (+favor helps politics & marriage):", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(250, 500, 1000).forEach { amt ->
                                 OutlinedButton(
@@ -364,7 +360,7 @@ fun NpcConversationDialog(
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald),
                                     modifier = Modifier.fillMaxWidth()
-                                ) { Text("Claim Reward (+14 Favor, +${existing.rewardGold}g)") }
+                                ) { Text("Claim reward (+14 favor, +${existing.rewardGold}g)") }
                             }
                         } else if (!noble.alive) {
                             Text("This warchief has passed from the realm.", style = MaterialTheme.typography.bodySmall, color = AgedScroll)
@@ -378,7 +374,7 @@ fun NpcConversationDialog(
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
                                 modifier = Modifier.fillMaxWidth().testTag("npc_quest_war_button")
-                            ) { Text("Aid in War (Defeat 2 Foes • +1250g & +14 Favor)") }
+                            ) { Text("Aid in war (defeat 2 foes • +1250g & +14 favor)") }
                             OutlinedButton(
                                 onClick = {
                                     SoundManager.playOrderDrum()
@@ -386,7 +382,7 @@ fun NpcConversationDialog(
                                     npcSpeech = "\"Our granaries run thin. Deliver 8 Grain to ${home?.name ?: "my fief"} market!\""
                                 },
                                 modifier = Modifier.fillMaxWidth().testTag("npc_quest_grain_button")
-                            ) { Text("Deliver Grain Levy (8 Grain • +580g & +14 Favor)", color = BurnishedGold) }
+                            ) { Text("Deliver grain levy (8 grain • +580g & +14 favor)", color = BurnishedGold) }
                             OutlinedButton(
                                 onClick = {
                                     SoundManager.playOrderDrum()
@@ -394,7 +390,7 @@ fun NpcConversationDialog(
                                     npcSpeech = "\"Bandits prey on our villagers. Clear 2 outlaw bands and return to me.\""
                                 },
                                 modifier = Modifier.fillMaxWidth().testTag("npc_quest_bandit_button")
-                            ) { Text("Clear Roads of Raiders (+720g & +14 Favor)", color = PaleGold) }
+                            ) { Text("Clear roads of raiders (+720g & +14 favor)", color = PaleGold) }
                             OutlinedButton(
                                 onClick = {
                                     SoundManager.playOrderDrum()
@@ -402,7 +398,7 @@ fun NpcConversationDialog(
                                     npcSpeech = "\"Brigands snatched one of my kin! Hunt them down before they cross the border.\""
                                 },
                                 modifier = Modifier.fillMaxWidth().testTag("npc_quest_rescue_button")
-                            ) { Text("Rescue Kidnapped Kin (+980g & +14 Favor)", color = FrostCyan) }
+                            ) { Text("Rescue kidnapped kin (+980g & +14 favor)", color = FrostCyan) }
                         }
                     }
 
@@ -489,7 +485,7 @@ fun NpcConversationDialog(
                             val subjectsForTarget = remember(campaign.hero, campaign.clan.spouse, adultChildren, proposedTarget.isFemale) {
                                 buildList {
                                     if (campaign.clan.spouse == null && campaign.hero.isFemale != proposedTarget.isFemale) {
-                                        add("HERO" to "${campaign.hero.name} (Self)")
+                                        add("Hero" to "${campaign.hero.name} (Self)")
                                     }
                                     adultChildren
                                         .filter { it.isFemale != proposedTarget.isFemale }
@@ -500,7 +496,7 @@ fun NpcConversationDialog(
                             }
                             LaunchedEffect(proposedTarget.id, subjectsForTarget) {
                                 if (subjectsForTarget.none { it.first == selectedSubjectId }) {
-                                    selectedSubjectId = subjectsForTarget.firstOrNull()?.first ?: "HERO"
+                                    selectedSubjectId = subjectsForTarget.firstOrNull()?.first ?: "Hero"
                                 }
                             }
 
@@ -550,7 +546,7 @@ fun NpcConversationDialog(
                                     } else {
                                         LegacyAndPoliticsEngine.MarriageReadinessResult(true, "", "")
                                     }
-                                    Text("Propose Match For:", style = MaterialTheme.typography.labelLarge, color = PaleGold)
+                                    Text("Propose match for:", style = MaterialTheme.typography.labelLarge, color = PaleGold)
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         items(subjectsForTarget) { (subId, subName) ->
                                             FilterChip(
@@ -586,21 +582,21 @@ fun NpcConversationDialog(
                                             },
                                             modifier = Modifier.fillMaxWidth().testTag("npc_inquire_marriage_button")
                                         ) {
-                                            Text("Ask About ${proposedTarget.name}'s Hand", color = BurnishedGold)
+                                            Text("Ask about ${proposedTarget.name}'s hand", color = BurnishedGold)
                                         }
                                     } else {
-                                        Text("Dynastic Arrangement:", style = MaterialTheme.typography.labelLarge, color = PaleGold)
+                                        Text("Dynastic arrangement:", style = MaterialTheme.typography.labelLarge, color = PaleGold)
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             FilterChip(
                                                 selected = transferMode == MarriageTransferMode.JOIN_PLAYER_CLAN,
                                                 onClick = { transferMode = MarriageTransferMode.JOIN_PLAYER_CLAN },
-                                                label = { Text("Join Your Clan", style = MaterialTheme.typography.labelSmall) },
+                                                label = { Text("Join your clan", style = MaterialTheme.typography.labelSmall) },
                                                 modifier = Modifier.weight(1f)
                                             )
                                             FilterChip(
                                                 selected = transferMode == MarriageTransferMode.MARRY_OFF_TO_TARGET_CLAN,
                                                 onClick = { transferMode = MarriageTransferMode.MARRY_OFF_TO_TARGET_CLAN },
-                                                label = { Text("Wed Into Their Clan", style = MaterialTheme.typography.labelSmall) },
+                                                label = { Text("Wed into their clan", style = MaterialTheme.typography.labelSmall) },
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
@@ -678,7 +674,7 @@ fun NpcConversationDialog(
                                         colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
                                         modifier = Modifier.fillMaxWidth().testTag("npc_parley_peace_button")
                                     ) {
-                                        Text("Dispatch Peace Envoy to ${fac.name}", fontWeight = FontWeight.Bold)
+                                        Text("Dispatch peace envoy to ${fac.name}", fontWeight = FontWeight.Bold)
                                     }
                                 } else {
                                     Surface(
@@ -697,7 +693,7 @@ fun NpcConversationDialog(
                                 }
                             }
                             if (myFacId == null) {
-                                Text("Swear Oath to ${fac.name}:", style = MaterialTheme.typography.labelLarge, color = PaleGold)
+                                Text("Swear oath to ${fac.name}:", style = MaterialTheme.typography.labelLarge, color = PaleGold)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
                                         onClick = { SoundManager.playWarHorn(); onJoinMercenary(fac.id) },
@@ -707,7 +703,7 @@ fun NpcConversationDialog(
                                         onClick = { SoundManager.playWarHorn(); onSwearVassal(fac.id) },
                                         colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
                                         modifier = Modifier.weight(1f)
-                                    ) { Text("Swear Vassal") }
+                                    ) { Text("Swear vassal") }
                                 }
                             } else if (campaign.clan.allegianceType == AllegianceType.RULER && !noble.isRuler) {
                                 val defection = remember(campaign, noble.id) {
@@ -794,7 +790,7 @@ fun NpcConversationDialog(
                                         color = AgedScroll
                                     )
 
-                                    Text("Royal Policy Petition:", style = MaterialTheme.typography.labelMedium, color = PaleGold)
+                                    Text("Royal policy petition:", style = MaterialTheme.typography.labelMedium, color = PaleGold)
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         items(SovereignPolicyIntent.entries.toList()) { intentOpt ->
                                             FilterChip(
@@ -805,7 +801,7 @@ fun NpcConversationDialog(
                                         }
                                     }
 
-                                    Text("Target Realm:", style = MaterialTheme.typography.labelMedium, color = PaleGold)
+                                    Text("Target realm:", style = MaterialTheme.typography.labelMedium, color = PaleGold)
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         items(foreignFactions, key = { it.id }) { tf ->
                                             val st = DiplomacyEngine.getStance(campaign, fac.id, tf.id)
@@ -818,7 +814,7 @@ fun NpcConversationDialog(
                                     }
 
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Crown Gift:", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
+                                        Text("Crown gift:", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
                                         listOf(0, 500).forEach { amt ->
                                             FilterChip(
                                                 selected = giftGold == amt,
@@ -831,7 +827,7 @@ fun NpcConversationDialog(
 
                                     AcceptanceMeter(
                                         percent = persuasionReport.chancePct,
-                                        label = "Sovereign Persuasion Odds"
+                                        label = "Sovereign persuasion odds"
                                     )
 
                                     persuasionReport.factors.forEach { (factorLabel, pts) ->
@@ -856,7 +852,7 @@ fun NpcConversationDialog(
                                         onClick = {
                                             SoundManager.playWarHorn()
                                             onPersuadeSovereign(noble.id, selectedTargetId, selectedIntent, giftGold)
-                                            npcSpeech = "\"Your counsel on ${selectedIntent.label.lowercase()} is weighed before our bannerlords, ${campaign.hero.name}.\""
+                                            npcSpeech = "\"Your counsel on ${selectedIntent.label.lowercase()} is weighed before our bannerchiefs, ${campaign.hero.name}.\""
                                         },
                                         enabled = persuasionReport.blocker == null && selectedTargetId.isNotBlank(),
                                         colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
@@ -906,7 +902,7 @@ fun CaptiveBribeDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Lock, contentDescription = null, tint = CrimsonBanner)
-                Text("Prisoner in Chains (${captivity.daysInCaptivity}d)")
+                Text("Prisoner in chains (${captivity.daysInCaptivity}d)")
             }
         },
         text = {
@@ -927,7 +923,7 @@ fun CaptiveBribeDialog(
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            "RESCUE BANNER: ${captivity.rescueSourceLabel.orEmpty().ifBlank { "Allied Retainers" }}",
+                            "Rescue banner: ${captivity.rescueSourceLabel.orEmpty().ifBlank { "Allied Retainers" }}",
                             style = MaterialTheme.typography.labelMedium,
                             color = BurnishedGold,
                             fontWeight = FontWeight.Bold
@@ -950,14 +946,14 @@ fun CaptiveBribeDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald, contentColor = WarmParchment),
                     modifier = Modifier.fillMaxWidth().testTag("await_rescue_button")
                 ) {
-                    Text("Await Rescue Banner (+2 Days)")
+                    Text("Await rescue banner (+2 days)")
                 }
                 OutlinedButton(
                     onClick = { SoundManager.playUiClick(); onAttemptEscape() },
                     border = BorderStroke(1.dp, FrostCyan),
                     modifier = Modifier.fillMaxWidth().testTag("attempt_escape_button")
                 ) {
-                    Text("Attempt Midnight Jailbreak (Roguery Check)", color = FrostCyan)
+                    Text("Attempt midnight jailbreak (roguery check)", color = FrostCyan)
                 }
             }
         },
@@ -968,7 +964,7 @@ fun CaptiveBribeDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
                 modifier = Modifier.testTag("pay_captivity_bribe_button")
             ) {
-                Text("Bribe Guards (${captivity.ransomDemandGold}g)", fontWeight = FontWeight.Bold)
+                Text("Bribe guards (${captivity.ransomDemandGold}g)", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -977,7 +973,7 @@ fun CaptiveBribeDialog(
                 border = BorderStroke(1.dp, IronBorder),
                 modifier = Modifier.testTag("endure_escape_button")
             ) {
-                Text("Endure Until Ransom (+Days)", color = AgedScroll)
+                Text("Endure until ransom (+days)", color = AgedScroll)
             }
         }
     )
@@ -1002,7 +998,7 @@ fun FiefDistributionDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Castle, contentDescription = null, tint = BurnishedGold)
-                Text("Fief Award: ${vote.settlementName}")
+                Text("Fief award: ${vote.settlementName}")
             }
         },
         text = {
@@ -1062,7 +1058,7 @@ fun FiefDistributionDialog(
                                     if (c.wasCaptor) {
                                         Surface(shape = RoundedCornerShape(4.dp), color = ForestEmerald.copy(alpha = 0.25f)) {
                                             Text(
-                                                "CAPTOR",
+                                                "Captor",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = ForestEmerald,
                                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
@@ -1083,7 +1079,7 @@ fun FiefDistributionDialog(
                         }
                     }
                 }
-                Text("Spend Influence ($playerInfluence avail): $influenceToSpend", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
+                Text("Spend influence ($playerInfluence avail): $influenceToSpend", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0, 12, 24, 48).forEach { amt ->
                         FilterChip(
@@ -1104,7 +1100,7 @@ fun FiefDistributionDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
                 modifier = Modifier.testTag("confirm_fief_vote_button")
-            ) { Text("Cast Council Vote", fontWeight = FontWeight.Bold) }
+            ) { Text("Cast council vote", fontWeight = FontWeight.Bold) }
         }
     )
 }
@@ -1139,10 +1135,10 @@ fun CompanionConversationDialog(
         textContentColor = WarmParchment,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Image(
-                    painter = painterResource(id = cultureNpcPortraitRes(comp.culture)),
+                LowPolyPortrait(
+                    culture = comp.culture,
+                    seed = comp.id.hashCode(),
                     contentDescription = comp.name,
-                    contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(54.dp)
                         .clip(RoundedCornerShape(10.dp))
@@ -1227,7 +1223,7 @@ fun CompanionConversationDialog(
                         colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald, contentColor = WarmParchment),
                         modifier = Modifier.fillMaxWidth().testTag("companion_dialog_hire_$companionId")
                     ) {
-                        Text("Take Into Your Company (${comp.hireCost} Denars)", fontWeight = FontWeight.Bold)
+                        Text("Take into your company (${comp.hireCost} denars)", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1288,7 +1284,7 @@ fun EnvoyResponseDialog(
                 )
                 AcceptanceMeter(
                     percent = offer.acceptanceChancePct,
-                    label = "Court Acceptance Likelihood"
+                    label = "Court acceptance likelihood"
                 )
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -1317,9 +1313,9 @@ fun EnvoyResponseDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Proposed Counter-Terms:", style = MaterialTheme.typography.labelLarge, color = BurnishedGold, fontWeight = FontWeight.Bold)
+                            Text("Proposed counter-terms:", style = MaterialTheme.typography.labelLarge, color = BurnishedGold, fontWeight = FontWeight.Bold)
                             if (ct.offeredGold > 0) {
-                                Text("• Pay ${ct.offeredGold} Denars (Have ${playerGold}g)", style = MaterialTheme.typography.bodySmall, color = if (canAfford) PaleGold else CrimsonBanner)
+                                Text("• Pay ${ct.offeredGold} denars (have ${playerGold}g)", style = MaterialTheme.typography.bodySmall, color = if (canAfford) PaleGold else CrimsonBanner)
                             }
                             if (ct.offeredGoldPerDay > 0) {
                                 Text("• Tribute ${ct.offeredGoldPerDay}g/day", style = MaterialTheme.typography.bodySmall, color = PaleGold)
@@ -1328,7 +1324,7 @@ fun EnvoyResponseDialog(
                                 Text("• Supply ${ct.offeredFoodPerDay} food/day", style = MaterialTheme.typography.bodySmall, color = PaleGold)
                             }
                             if (ct.demandedGold > 0) {
-                                Text("• Receive ${ct.demandedGold} Denars", style = MaterialTheme.typography.bodySmall, color = ForestEmerald)
+                                Text("• Receive ${ct.demandedGold} denars", style = MaterialTheme.typography.bodySmall, color = ForestEmerald)
                             }
                         }
                     }
@@ -1365,7 +1361,7 @@ fun EnvoyResponseDialog(
                     border = BorderStroke(1.dp, CrimsonBanner),
                     modifier = Modifier.testTag("envoy_response_decline_button")
                 ) {
-                    Text("Reject Counter-Terms", color = CrimsonBanner)
+                    Text("Reject counter-terms", color = CrimsonBanner)
                 }
             }
         } else null
@@ -1396,7 +1392,7 @@ fun MarshalElectionDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.MilitaryTech, contentDescription = "Chief of War Election", tint = BurnishedGold)
-                Text("Chief of War Election: ${election.factionName}")
+                Text("Chief of war election: ${election.factionName}")
             }
         },
         text = {
@@ -1425,7 +1421,7 @@ fun MarshalElectionDialog(
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    if (c.isPlayer) "${c.name} (YOU)" else c.name,
+                                    if (c.isPlayer) "${c.name} (you)" else c.name,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = if (c.isPlayer) BurnishedGold else PaleGold,
                                     fontWeight = FontWeight.Bold
@@ -1443,7 +1439,7 @@ fun MarshalElectionDialog(
                         }
                     }
                 }
-                Text("Support with Influence ($playerInfluence avail): $influenceToSpend", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
+                Text("Support with influence ($playerInfluence avail): $influenceToSpend", style = MaterialTheme.typography.labelMedium, color = BurnishedGold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0, 15, 30, 50).forEach { amt ->
                         FilterChip(
@@ -1466,7 +1462,7 @@ fun MarshalElectionDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight),
                 modifier = Modifier.testTag("confirm_marshal_vote_button")
             ) {
-                Text("Cast Marshal Vote", fontWeight = FontWeight.Bold)
+                Text("Cast marshal vote", fontWeight = FontWeight.Bold)
             }
         }
     )

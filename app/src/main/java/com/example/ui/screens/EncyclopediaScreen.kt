@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,12 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.audio.SoundManager
 import com.example.engine.CampaignEngine
 import com.example.engine.DiplomacyEngine
@@ -87,7 +83,7 @@ fun EncyclopediaScreen(
                 TopAppBar(
                     title = {
                         Column {
-                            Text("Calradia Encyclopedia", color = PaleGold)
+                            Text("Calradia encyclopedia", color = PaleGold)
                             Text(
                                 "Lore, Lineages, Clans & Realm Intelligence • Year ${campaign.currentYear}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -195,7 +191,7 @@ fun EncyclopediaScreen(
                                         FilterChip(
                                             selected = factionFilter == "ALL",
                                             onClick = { SoundManager.playUiClick(); factionFilter = "ALL" },
-                                            label = { Text("All Kingdoms") }
+                                            label = { Text("All kingdoms") }
                                         )
                                     }
                                     items(campaign.factions, key = { it.id }) { fac ->
@@ -256,10 +252,9 @@ fun EncyclopediaScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Image(
-                                            painter = painterResource(id = noblePortraitRes(noble)),
-                                            contentDescription = noble.name,
-                                            contentScale = ContentScale.Crop,
+                                        LowPolyNoblePortrait(
+                                            noble = noble,
+                                            bannerColorHex = fac?.colorHex,
                                             modifier = Modifier
                                                 .size(54.dp)
                                                 .clip(RoundedCornerShape(10.dp))
@@ -463,10 +458,8 @@ fun EncyclopediaScreen(
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Image(
-                                            painter = painterResource(id = factionCrestRes(fac)),
-                                            contentDescription = fac.name,
-                                            contentScale = ContentScale.Crop,
+                                        LowPolyFactionCrest(
+                                            faction = fac,
                                             modifier = Modifier
                                                 .size(54.dp)
                                                 .clip(RoundedCornerShape(10.dp))
@@ -494,10 +487,10 @@ fun EncyclopediaScreen(
                                         color = if (rel >= 10) ForestEmerald else if (rel <= -20) CrimsonBanner else WarmParchment
                                     )
                                     if (warNames.isNotEmpty()) {
-                                        Text("At War With: ${warNames.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = CrimsonBanner)
+                                        Text("At war with: ${warNames.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = CrimsonBanner)
                                     }
                                     if (allyNames.isNotEmpty()) {
-                                        Text("Allied With: ${allyNames.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
+                                        Text("Allied with: ${allyNames.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = FrostCyan)
                                     }
                                     if (fac.activePolicies.isNotEmpty()) {
                                         Text("Policies: ${fac.activePolicies.joinToString(", ") { it.title }}", style = MaterialTheme.typography.labelSmall, color = AgedScroll)
@@ -529,15 +522,14 @@ fun EncyclopediaScreen(
                             WarPanelCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        val iconRes = when (s.type) {
-                                            SettlementType.TOWN -> R.drawable.img_tavern_hall_1796799554727
-                                            SettlementType.CASTLE -> R.drawable.img_siege_assault_1796799554460
-                                            SettlementType.VILLAGE -> R.drawable.img_campaign_hero_1796779682601
+                                        val scene = when (s.type) {
+                                            SettlementType.TOWN -> LowPolyScene.TAVERN_HALL
+                                            SettlementType.CASTLE -> LowPolyScene.SIEGE_ASSAULT
+                                            SettlementType.VILLAGE -> LowPolyScene.CAMPAIGN_HERO
                                         }
-                                        Image(
-                                            painter = painterResource(id = iconRes),
+                                        LowPolySceneBanner(
+                                            scene = scene,
                                             contentDescription = s.name,
-                                            contentScale = ContentScale.Crop,
                                             modifier = Modifier
                                                 .size(52.dp)
                                                 .clip(RoundedCornerShape(8.dp))

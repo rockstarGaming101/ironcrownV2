@@ -19,12 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import com.example.R
 import com.example.audio.SoundManager
 import com.example.data.WorldCatalog
 import com.example.engine.CampaignEngine
@@ -62,7 +58,7 @@ fun TournamentScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text("${session.townName} Tournament", style = MaterialTheme.typography.headlineMedium, color = PaleGold)
-                    Text("3-Round Elimination Bracket", style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
+                    Text("3-Round elimination bracket", style = MaterialTheme.typography.bodyMedium, color = AgedScroll)
                 }
                 ResourcePill(icon = Icons.Default.MonetizationOn, value = "${campaign.playerGold}", tint = BurnishedGold)
             }
@@ -77,13 +73,12 @@ fun TournamentScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_tournament_arena_1796799555640),
+            LowPolySceneBanner(
+                scene = LowPolyScene.TOURNAMENT_ARENA,
                 contentDescription = "${session.townName} Arena",
-                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(92.dp)
+                    .height(98.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .border(1.5.dp, BurnishedGold, RoundedCornerShape(10.dp))
             )
@@ -126,7 +121,7 @@ fun TournamentScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Default.EmojiEvents, contentDescription = "Champion Prize", tint = BurnishedGold, modifier = Modifier.size(34.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Grand Champion Prize", style = MaterialTheme.typography.titleLarge, color = PaleGold)
+                        Text("Grand champion prize", style = MaterialTheme.typography.titleLarge, color = PaleGold)
                         Text(
                             "${prizeItem?.name ?: "Noble Wargear"} + ${session.prizeGold + fameTier.tournamentPurseBonus} Denars + ${session.prizeFame} Fame",
                             style = MaterialTheme.typography.bodyMedium,
@@ -157,7 +152,7 @@ fun TournamentScreen(
             when {
                 session.champion -> {
                     WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = BurnishedGold) {
-                        Text("TOURNAMENT CHAMPION!", style = MaterialTheme.typography.headlineMedium, color = BurnishedGold)
+                        Text("Tournament champion!", style = MaterialTheme.typography.headlineMedium, color = BurnishedGold)
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "The crowd roars your name across ${session.townName}! You claimed ${prizeItem?.name ?: "your trophy"}, ${session.prizeGold} Denars, and +${session.prizeFame} Fame.",
@@ -170,13 +165,13 @@ fun TournamentScreen(
                             modifier = Modifier.fillMaxWidth().height(50.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = BurnishedGold, contentColor = ObsidianNight)
                         ) {
-                            Text("Claim Glory & Return", fontWeight = FontWeight.Bold)
+                            Text("Claim glory & return", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
                 session.eliminated -> {
                     WarPanelCard(modifier = Modifier.fillMaxWidth(), borderColor = CrimsonBanner) {
-                        Text("ELIMINATED", style = MaterialTheme.typography.headlineMedium, color = CrimsonBanner)
+                        Text("Eliminated", style = MaterialTheme.typography.headlineMedium, color = CrimsonBanner)
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "You fought bravely in the arena sands, though another champion claimed the day. Heal up and enter again anytime.",
@@ -246,7 +241,7 @@ fun TournamentScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = CrimsonBanner, contentColor = WarmParchment),
                         shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text("ENTER ARENA (${session.roundTitle})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Enter arena (${session.roundTitle})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                 }
             }
