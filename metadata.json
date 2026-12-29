@@ -1,0 +1,6 @@
+{
+  "name": "Ironcrown",
+  "description": "2D medieval sandbox strategy RPG with a living overworld map, dynamic trade economy, clan & party management, fiefs, diplomacy, and real-time 2D tactical battles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
